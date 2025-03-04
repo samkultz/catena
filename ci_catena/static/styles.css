@@ -1,0 +1,138 @@
+/* Smooth font and responsive scaling */
+body {
+    font-family: 'Inter', sans-serif;
+    line-height: 1.6;
+    padding: 20px;
+    background-color: #f9fbfc;
+    color: #222;
+}
+
+/* Style for clickable words */
+.word {
+    transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+    border-radius: 4px;
+    padding: 2px 4px;
+}
+
+/* Highlight based on comment density */
+.word.has-comment {
+    background-color: rgba(3, 119, 244, 0.3);
+    /* Subtle blue */
+    cursor: pointer;
+    display: inline-block;
+    border-radius: 0px;
+}
+
+.word.has-comment:hover {
+    background-color: rgba(3, 119, 244, 0.5);
+    transition: background-color 0.2s ease-in-out;
+}
+
+/* Headings with modern styling */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    font-weight: 300;
+    padding-bottom: 8px;
+    border-bottom: 2px solid rgba(3, 119, 244, 0.2);
+    transition: color 0.3s ease-in-out;
+}
+
+/* Custom cases for different heading sizes */
+h1 {
+    margin-top: 20px;
+    font-size: 1.8rem;
+    color: #0256a5;
+    text-transform: uppercase;
+}
+
+h2 {
+    font-size: 1.8rem;
+    color: #0256a5;
+}
+
+h3 {
+    font-size: 1.6rem;
+    color: #0377f4;
+}
+
+h4 {
+    font-size: 1.4rem;
+    color: #007bff;
+}
+
+h5 {
+    font-size: 1.2rem;
+    color: #0099ff;
+}
+
+h6 {
+    font-size: 1rem;
+    color: #00bbff;
+}
+
+/* Comment box style */
+.comment-box {
+    background: #e7fdfe;
+    color: #000000;
+    text-transform: none;
+    padding: 10px;  
+    margin-top: 3px;
+    border-left: 4px solid #007bff;
+    border-radius: 5px;
+    box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.1);
+    transition: all 0.3s ease-in-out;
+    display: none;
+}
+
+/* Ensures it appears inline */
+.inline-comment {
+    font-size: 1rem;
+    display: inline-block;
+    width: auto;
+    margin-left: 8px;
+    background: rgba(3, 119, 244, 0.1);
+    border-radius: 4px;
+    padding: 5px 8px;
+}
+
+/* Smoothly fade in when toggled */
+.comment-box.show {
+    display: block;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+/* Fade-in animation for comments */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Responsive design adjustments */
+@media (max-width: 768px) {
+    body {
+        font-size: 14px;
+    }
+
+    h1 {
+        font-size: 1.8rem;
+    }
+
+    h2 {
+        font-size: 1.6rem;
+    }
+
+    h3 {
+        font-size: 1.4rem;
+    }
+}

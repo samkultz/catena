@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Constitution with Expandable Comments</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'styles.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+</head>
+
+<body>
+    <div>
+        <!-- Rendered Markdown Content -->
+        {{ content|safe }}
+    </div>
+    <script src="{% static 'handle_comments.js' %}"></script>
+    <script type="application/json" id="comments-json">
+        {{ comments_json|safe }}
+    </script>
+
+</body>
+
+</html> 
