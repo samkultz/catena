@@ -36,7 +36,7 @@ def print_found(result, comment = '', line_num = None, page = ''):
             "word_start": start,
             "line_end": int(line_num),
             "word_end": end,
-            "category": "Onésio",
+            "category": "Onézio",
             "content": comment,
         }
         result = ',\n' + json.dumps(output, indent=4, ensure_ascii=False)
@@ -48,16 +48,16 @@ def print_found(result, comment = '', line_num = None, page = ''):
 
 section = \
 '''
-Estes ofícios são perpétuos 
+presbítero 
 '''
 
 comment = \
 '''
-Perenidade de ofício. A ordenação é de caráter permanente, estabelecendo a perpetuidade do ofício. O exercício da função, no entanto, cessa com o término do mandato, mas ele fica em disponibilidade. No caso de exoneração por disciplina, 36  além da perda do mandato, fica sem efeito a sua ordenação e o seu direito de disponibilidade ( cf Art. 54, § 2o ).
+Do presbítero. O vínculo ministerial do presbítero é com a Igreja local, onde ele exerce a função de “ministro regente”, isto é, aquele que tem, por ofício, o dever de participar, com os demais membros do Conselho, da administração geral da instituição religiosa a que pertence, bem como ser exemplo de dignidade, honra, fidelidade, santidade e consagração. Um das sacratíssimas funções do presbítero é o de aconselhamento dos neófitos e dos aflitos. Para tanto, deve ter zelo ministerial e dom para ser conselheiro eficiente. Sendo membro da Igreja e componente natural do conselho, o presbítero, quando encerrar o seu mandato, fica em disponibilidade na sua Igreja, e somente nela; não em outra. No entanto, ele portará o título de presbítero em qualquer igreja em que esteja presente temporariamente ou freqüente regularmente. Como disponível em sua Igreja, não em outra, ele pode ser solicitado, quando houver necessidade, para auxiliar na ministração da Santa Ceia.
 '''
 
-linenum = 102
-page = 35
+linenum = 105
+page = 37
 
 result = find_word_indices(section, linenum)
 print_found(result, comment, linenum, page)
