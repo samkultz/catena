@@ -8,7 +8,6 @@ const COLLECTION_STORAGE_KEY = "catena:collections";
 const PANEL_STORAGE_KEY = "catena:open-panels";
 const BACKDROP_FADE_MS = 220;
 const highlightTargets = document.querySelectorAll(".panel-header, .comment-meta, .comment-text");
-const activeSearchAnnotations = [];
 
 function readStorage(key, fallback) {
     try {
@@ -65,7 +64,6 @@ function openPanel(panel) {
     }
 
     updatePanelHeight(panel);
-    renderSearchAnnotations();
 }
 
 function hasSelectionWithin(element) {
@@ -77,18 +75,6 @@ function hasSelectionWithin(element) {
         element &&
         element.contains(selection.anchorNode),
     );
-}
-
-function clearSearchAnnotations() {
-    while (activeSearchAnnotations.length > 0) {
-        const annotation = activeSearchAnnotations.pop();
-
-        try {
-            annotation?.remove?.();
-        } catch {
-            annotation?.hide?.();
-        }
-    }
 }
 
 function applyHighlight(element, query) {
@@ -114,7 +100,7 @@ function applyHighlight(element, query) {
         fragment.append(document.createTextNode(originalText.slice(lastIndex, matchIndex)));
 
         const highlight = document.createElement("span");
-        highlight.className = "search-hit";
+        highlight.className = "search-underline";
         highlight.textContent = matchText;
         fragment.append(highlight);
 
@@ -128,33 +114,6 @@ function applyHighlight(element, query) {
 function applySearchHighlights(query) {
     for (const target of highlightTargets) {
         applyHighlight(target, query);
-    }
-}
-
-function renderSearchAnnotations() {
-    clearSearchAnnotations();
-
-    const annotate = window.RoughNotation?.annotate;
-    const query = (searchInput?.value || "").trim();
-
-    if (!query || typeof annotate !== "function") {
-        return;
-    }
-
-    const visibleHits = document.querySelectorAll(".panel:not(.panel-search-hidden) .search-hit");
-
-    for (const hit of visibleHits) {
-        const annotation = annotate(hit, {
-            type: "underline",
-            color: "#f0c44e",
-            multiline: true,
-            animate: false,
-            strokeWidth: 1.8,
-            padding: [0, 1, 1, 1],
-        });
-
-        annotation.show();
-        activeSearchAnnotations.push(annotation);
     }
 }
 
@@ -189,7 +148,6 @@ function restorePanel(panel) {
         panelBody.style.transition = previousBodyTransition;
     }
 
-    renderSearchAnnotations();
 }
 
 function closePanel(panel) {
@@ -206,7 +164,6 @@ function closePanel(panel) {
         collapse.style.maxHeight = "0px";
     }
 
-    renderSearchAnnotations();
 }
 
 function updatePanelHeight(panel) {
@@ -385,7 +342,6 @@ function getPanelSearchText(panel) {
 function syncSearchResults() {
     const query = (searchInput?.value || "").trim().toLocaleLowerCase();
 
-    clearSearchAnnotations();
     applySearchHighlights(query);
 
     for (const panel of panels) {
@@ -393,7 +349,6 @@ function syncSearchResults() {
         panel.classList.toggle("panel-search-hidden", !matches);
     }
 
-    renderSearchAnnotations();
 }
 
 function syncCollectionVisibility({ persist = true } = {}) {
@@ -526,8 +481,6 @@ window.addEventListener("resize", () => {
             updatePanelHeight(panel);
         }
     }
-
-    renderSearchAnnotations();
 });
 
 if (menuToggle) {

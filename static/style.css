@@ -155,8 +155,12 @@ body.menu-open {
     margin-top: 2px;
 }
 
-.panel.panel-has-visible-comments > .panel-header {
+.panel.panel-has-comments > .panel-header {
     border-left: 1px solid #d7a84a;
+}
+
+.panel.panel-has-comments.panel.comment-disabled > .panel-header {
+    border-left-color: #d7a84a;
 }
 
 .panel-header {
@@ -195,10 +199,10 @@ body.menu-open {
     transition: max-height 220ms ease;
 }
 
-/* .panel.comment-disabled > .panel-header {
+.panel.comment-disabled > .panel-header {
     color: #8b8b8b;
     opacity: 0.76;
-} */
+}
 
 .panel-body {
     margin: 0 16px;
@@ -275,9 +279,17 @@ body.menu-open {
     white-space: pre-wrap;
 }
 
-.search-hit {
+.search-underline {
+    padding: 0 0.04em 0.12em;
+    border-radius: 0.18em;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+    background-image:
+        linear-gradient(180deg, transparent 62%, rgba(255, 236, 159, 0.34) 62%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M1 5.5 C4 2 7 7 10 5.5 S16 2 19 5.5 S22 7 23 5.5' fill='none' stroke='%23f0c44e' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat, repeat-x;
+    background-size: 100% 100%, 24px 8px;
+    background-position: 0 0, left calc(100% - 1px);
 }
 
 @media (max-width: 640px) {
