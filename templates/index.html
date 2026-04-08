@@ -46,6 +46,16 @@
   <main class="container">
     <h1>Catena</h1>
 
+    <div class="search-toolbar">
+      <input
+        id="search-input"
+        class="search-input"
+        type="search"
+        placeholder="Pesquisar"
+        aria-label="pesquisar comentários"
+      >
+    </div>
+
     <div id="widget" class="box">
       {% for line in lines %}
         <div
@@ -79,6 +89,7 @@
     </div>
   </main>
 
+  <script src="https://unpkg.com/rough-notation/lib/rough-notation.iife.js"></script>
   <script src="{{ url_for('static', filename='widget.js') }}"></script>
 </body>
 </html>

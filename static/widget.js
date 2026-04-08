@@ -3,9 +3,12 @@ const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
 const backdrop = document.querySelector("#menu-backdrop");
 const collectionToggles = document.querySelectorAll(".collection-toggle");
+const searchInput = document.querySelector("#search-input");
 const COLLECTION_STORAGE_KEY = "catena:collections";
 const PANEL_STORAGE_KEY = "catena:open-panels";
 const BACKDROP_FADE_MS = 220;
+const highlightTargets = document.querySelectorAll(".panel-header, .comment-meta, .comment-text");
+const activeSearchAnnotations = [];
 
 function readStorage(key, fallback) {
     try {
@@ -27,6 +30,10 @@ function writeStorage(key, value) {
     } catch {
         // Ignore storage failures so the widget still works normally.
     }
+}
+
+function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function getOpenPanelIds() {
@@ -58,6 +65,97 @@ function openPanel(panel) {
     }
 
     updatePanelHeight(panel);
+    renderSearchAnnotations();
+}
+
+function hasSelectionWithin(element) {
+    const selection = window.getSelection();
+
+    return Boolean(
+        selection &&
+        !selection.isCollapsed &&
+        element &&
+        element.contains(selection.anchorNode),
+    );
+}
+
+function clearSearchAnnotations() {
+    while (activeSearchAnnotations.length > 0) {
+        const annotation = activeSearchAnnotations.pop();
+
+        try {
+            annotation?.remove?.();
+        } catch {
+            annotation?.hide?.();
+        }
+    }
+}
+
+function applyHighlight(element, query) {
+    const originalText = element.dataset.originalText ?? element.textContent ?? "";
+
+    if (!("originalText" in element.dataset)) {
+        element.dataset.originalText = originalText;
+    }
+
+    if (!query) {
+        element.textContent = originalText;
+        return;
+    }
+
+    const regex = new RegExp(escapeRegExp(query), "gi");
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+
+    for (const match of originalText.matchAll(regex)) {
+        const matchIndex = match.index ?? 0;
+        const matchText = match[0];
+
+        fragment.append(document.createTextNode(originalText.slice(lastIndex, matchIndex)));
+
+        const highlight = document.createElement("span");
+        highlight.className = "search-hit";
+        highlight.textContent = matchText;
+        fragment.append(highlight);
+
+        lastIndex = matchIndex + matchText.length;
+    }
+
+    fragment.append(document.createTextNode(originalText.slice(lastIndex)));
+    element.replaceChildren(fragment);
+}
+
+function applySearchHighlights(query) {
+    for (const target of highlightTargets) {
+        applyHighlight(target, query);
+    }
+}
+
+function renderSearchAnnotations() {
+    clearSearchAnnotations();
+
+    const annotate = window.RoughNotation?.annotate;
+    const query = (searchInput?.value || "").trim();
+
+    if (!query || typeof annotate !== "function") {
+        return;
+    }
+
+    const visibleHits = document.querySelectorAll(".panel:not(.panel-search-hidden) .search-hit");
+
+    for (const hit of visibleHits) {
+        const annotation = annotate(hit, {
+            type: "underline",
+            color: "#f0c44e",
+            multiline: true,
+            animate: false,
+            strokeWidth: 1.8,
+            padding: [0, 1, 1, 1],
+        });
+
+        annotation.show();
+        activeSearchAnnotations.push(annotation);
+    }
 }
 
 function restorePanel(panel) {
@@ -90,6 +188,8 @@ function restorePanel(panel) {
     if (panelBody) {
         panelBody.style.transition = previousBodyTransition;
     }
+
+    renderSearchAnnotations();
 }
 
 function closePanel(panel) {
@@ -105,6 +205,8 @@ function closePanel(panel) {
     if (collapse) {
         collapse.style.maxHeight = "0px";
     }
+
+    renderSearchAnnotations();
 }
 
 function updatePanelHeight(panel) {
@@ -264,6 +366,36 @@ function setMenuOpen(isOpen) {
     }, BACKDROP_FADE_MS);
 }
 
+function getPanelSearchText(panel) {
+    const header = panel.querySelector(".panel-header");
+    const visibleCommentItems = panel.querySelectorAll(".comment-item:not(.comment-hidden)");
+    const parts = [];
+
+    if (header) {
+        parts.push(header.textContent || "");
+    }
+
+    for (const commentItem of visibleCommentItems) {
+        parts.push(commentItem.textContent || "");
+    }
+
+    return parts.join(" ").toLocaleLowerCase();
+}
+
+function syncSearchResults() {
+    const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+
+    clearSearchAnnotations();
+    applySearchHighlights(query);
+
+    for (const panel of panels) {
+        const matches = !query || getPanelSearchText(panel).includes(query);
+        panel.classList.toggle("panel-search-hidden", !matches);
+    }
+
+    renderSearchAnnotations();
+}
+
 function syncCollectionVisibility({ persist = true } = {}) {
     const enabledCollections = new Set(
         Array.from(collectionToggles)
@@ -296,8 +428,10 @@ function syncCollectionVisibility({ persist = true } = {}) {
             }
         }
 
-        header.disabled = !hasVisibleComment;
-        panel.classList.toggle("comment-disabled", !hasVisibleComment);
+        header.disabled = false;
+        panel.dataset.hasVisibleComments = String(hasVisibleComment);
+        panel.classList.toggle("panel-has-visible-comments", hasVisibleComment);
+        panel.classList.remove("comment-disabled");
 
         if (!hasVisibleComment) {
             closePanel(panel);
@@ -311,6 +445,8 @@ function syncCollectionVisibility({ persist = true } = {}) {
         persistCollections();
         persistOpenPanels();
     }
+
+    syncSearchResults();
 }
 
 function restoreCollections() {
@@ -343,7 +479,7 @@ function restoreOpenPanels() {
 
         const header = panel.querySelector(".panel-header");
 
-        if (!header || header.disabled) {
+        if (!header || header.disabled || panel.dataset.hasVisibleComments === "false") {
             continue;
         }
 
@@ -361,6 +497,14 @@ for (const panel of panels) {
 
     header.addEventListener("click", () => {
         if (header.disabled) {
+            return;
+        }
+
+        if (panel.dataset.hasVisibleComments === "false") {
+            return;
+        }
+
+        if (hasSelectionWithin(header)) {
             return;
         }
 
@@ -382,6 +526,8 @@ window.addEventListener("resize", () => {
             updatePanelHeight(panel);
         }
     }
+
+    renderSearchAnnotations();
 });
 
 if (menuToggle) {
@@ -401,6 +547,11 @@ for (const toggle of collectionToggles) {
     toggle.addEventListener("change", syncCollectionVisibility);
 }
 
+if (searchInput) {
+    searchInput.addEventListener("input", syncSearchResults);
+}
+
 restoreCollections();
 syncCollectionVisibility({ persist: false });
 restoreOpenPanels();
+syncSearchResults();

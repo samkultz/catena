@@ -113,6 +113,19 @@ body.menu-open {
     background: #fafafa;
 }
 
+.search-toolbar {
+    margin-top: 16px;
+}
+
+.search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #d0d0d0;
+    border-radius: 8px;
+    font: 15px Arial, sans-serif;
+}
+
 .panel {
     margin-bottom: 8px;
 }
@@ -142,12 +155,8 @@ body.menu-open {
     margin-top: 2px;
 }
 
-.panel.panel-has-comments > .panel-header {
+.panel.panel-has-visible-comments > .panel-header {
     border-left: 1px solid #d7a84a;
-}
-
-.panel.panel-has-comments.panel.comment-disabled > .panel-header {
-    border-left-color: #d7a84a;
 }
 
 .panel-header {
@@ -164,6 +173,8 @@ body.menu-open {
     border-radius: 10px 10px 8px 8px;
     color: #111;
     text-transform: none;
+    user-select: text;
+    -webkit-user-select: text;
     cursor: pointer;
     transition:
         transform 180ms ease,
@@ -184,10 +195,10 @@ body.menu-open {
     transition: max-height 220ms ease;
 }
 
-.panel.comment-disabled > .panel-header {
+/* .panel.comment-disabled > .panel-header {
     color: #8b8b8b;
     opacity: 0.76;
-}
+} */
 
 .panel-body {
     margin: 0 16px;
@@ -205,6 +216,10 @@ body.menu-open {
 
 .panel.open > .panel-collapse > .panel-body {
     transform: translateY(0);
+}
+
+.panel.panel-search-hidden {
+    display: none;
 }
 
 .comment-item {
@@ -258,6 +273,11 @@ body.menu-open {
     display: inline;
     margin: 0;
     white-space: pre-wrap;
+}
+
+.search-hit {
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
 }
 
 @media (max-width: 640px) {
