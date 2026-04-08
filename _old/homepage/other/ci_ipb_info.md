@@ -111,7 +111,7 @@ CAPÍTULO IV: OFICIAIS - :
 		Art. 29. Nenhum oficial pode exercer simultaneamente dois ofícios, nem pode ser constrangido a aceitar cargo ou ofício contra a sua vontade.  
 	SEÇÃO 2ª - Ministros do Evangelho:
 		Art. 30. O Ministro do Evangelho é o oficial consagrado pela igreja, representada no Presbitério, para dedicar-se especialmente à pregação da Palavra de Deus, administrar os sacramentos, edificar os crentes e participar, com os presbíteros regentes, do governo e disciplina da comunidade.
-Parágrafo único. Os títulos que a Sagrada Escritura dá ao ministro, de Bispo, Pastor, Ministro, Presbítero ou Ancião, Anjo da Igreja, Embaixador, Evangelista, Pregador, Doutor e Despenseiro dos Mistérios de Deus, indicam funções diversas e não graus diferentes de dignidade no ofício.
+			Parágrafo único. Os títulos que a Sagrada Escritura dá ao ministro, de Bispo, Pastor, Ministro, Presbítero ou Ancião, Anjo da Igreja, Embaixador, Evangelista, Pregador, Doutor e Despenseiro dos Mistérios de Deus, indicam funções diversas e não graus diferentes de dignidade no ofício.
 		Art. 31. São funções privativas do ministro:
 			a) administrar os sacramentos;
 			b) invocar a bênção apostólica sobre o povo de Deus;
@@ -125,7 +125,7 @@ Parágrafo único. Os títulos que a Sagrada Escritura dá ao ministro, de Bispo
 			§ 4º. É Missionário o ministro chamado para evangelizar no estrangeiro ou em lugares longínquos na Pátria.
 		Art. 34. A designação de pastores obedecerá ao que abaixo se preceitua:
 			a) o Pastor Efetivo será eleito por uma ou mais igrejas, pelo prazo máximo de cinco anos, podendo ser reeleito, competindo ao Presbitério julgar das eleições e dar posse ao eleito;
-			b) o Pastor Efetivo, designado pelo Presbitério nas condições do artigo anterior, § 1º in fine, tomará posse perante o Presbitério e assumirá o exercício na primeira reunião do Conselho;
+			b) o Pastr Efetivo, designado pelo Presbitério nas condições do artigo anterior, § 1º in fine, tomará posse perante o Presbitério e assumirá o exercício na primeira reunião do Conselho;
 			c) o Pastor Auxiliar será designado pelo Conselho por um ano, mediante prévia indicação do pastor e aprovação do Presbitério, sendo empossado pelo pastor, perante o Conselho;
 			d) o Pastor Evangelista será designado pelo Presbitério diante do qual tomará posse e assumirá o exercício perante o Conselho, quando se tratar de igreja;
 			e) o Missionário, cedido pelo Presbitério à organização que superintende a obra missionária, receberá atribuição para organizar igrejas ou congregações na forma desta Constituição, dando de tudo relatório ao concílio.
@@ -138,7 +138,7 @@ Parágrafo único. Os títulos que a Sagrada Escritura dá ao ministro, de Bispo
 			e) prestar assistência pastoral;
 			f) instruir os neófitos, dedicar atenção à infância e à mocidade, bem como aos necessitados, aflitos, enfermos e desviados;
 			g) exercer, juntamente com os outros presbíteros, o poder coletivo de governo.
-Parágrafo único. Dos atos pastorais realizados, o ministro apresentará, periodicamente, relatórios ao Conselho, para registro.
+			Parágrafo único. Dos atos pastorais realizados, o ministro apresentará, periodicamente, relatórios ao Conselho, para registro.
 		Art. 37. Os ministros poderão ser designados para exercer funções na imprensa, na beneficência, no ensino ou em qualquer outra obra de interesse eclesiástico. Em qualquer destes cargos terão a superintendência espiritual dos que lhes forem confiados.
 		Art. 38. A atividade do ministro deve ser superintendida pelo Presbitério, ao qual, anualmente, prestará relatório dos seus atos.
 		Art. 39. Para ausentar-se do seu campo de trabalho por prazo superior a dez dias, o pastor necessitará de licença do Conselho; por prazo inferior basta comunicar ao Vice-Presidente. O Pastor Evangelista pedirá licença à Comissão Executiva do Presbitério.
@@ -147,7 +147,7 @@ Parágrafo único. Dos atos pastorais realizados, o ministro apresentará, perio
 		Art. 42. Ao ministro poderá ser concedida licença, sem vencimentos, por um ano, para tratar de interesses particulares; essa licença poderá ser renovada por mais um ano, findo o qual, se o ministro não voltar à atividade será despojado sem censura. 
 		Art. 43. Fica a juízo dos presbitérios conceder ou não licença aos seus ministros para se ocuparem em trabalhos de assistência social ou de natureza religiosa, fora dos limites da Igreja Presbiteriana, devendo prestar relatório anual informativo aos presbitérios.
 		Art. 44. Ao ministro que tenha servido, por longo tempo e satisfatoriamente, a uma igreja, poderá esta, pelo voto da assembleia e aprovação do Presbitério, oferecer- lhe, com ou sem vencimentos, o título de Pastor Emérito.
-Parágrafo único. O Pastor Emérito não tem parte na administração da igreja, embora continue a ter voto nos concílios superiores ao Conselho. 
+			Parágrafo único. O Pastor Emérito não tem parte na administração da igreja, embora continue a ter voto nos concílios superiores ao Conselho. 
 		Art. 45. A passagem de um ministro para outro Presbitério ou para outra comunidade evangélica, far-se-á por meio de carta de transferência com destino determinado. Enquanto não for aceito continua o ministro sob jurisdição do concílio que expediu a carta.
 			§ 1º. A carta de transferência é válida por um ano a contar da expedição.
 			§ 2º. Nenhum Presbitério poderá dar carta de transferência a ministro em licença para tratar de interesses particulares, sem que primeiro o ministro regularize sua situação.

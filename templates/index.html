@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catena</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <button
+    id="menu-toggle"
+    class="menu-toggle"
+    type="button"
+    aria-expanded="false"
+    aria-controls="collection-menu"
+    aria-label="Toggle comment collections"
+  >
+    <span></span>
+    <span></span>
+    <span></span>
+  </button>
+
+  <aside id="collection-menu" class="collection-menu" aria-hidden="true">
+    <div class="collection-menu-header">
+      <h2>Collections</h2>
+    </div>
+
+    <div class="collection-list">
+      {% for collection in collections %}
+        <label class="collection-option">
+          <span>{{ collection }}</span>
+          <input
+            class="collection-toggle"
+            type="checkbox"
+            value="{{ collection }}"
+            checked
+          >
+        </label>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <div id="menu-backdrop" class="menu-backdrop" hidden></div>
+
+  <main class="container">
+    <h1>Catena</h1>
+
+    <div id="widget" class="box">
+      {% for line in lines %}
+        <div
+          class="panel{% if not line.comments %} panel-empty{% endif %}"
+          data-panel-id="{{ line.line_number }}"
+          style="margin-left: {{ line.indent * 20 }}px;"
+        >
+          <button
+            class="panel-header"
+            type="button"
+            aria-expanded="false"
+            {% if not line.comments %}disabled{% endif %}
+          >
+            {{ line.text }}
+          </button>
+
+          {% if line.comments %}
+            <div class="panel-collapse">
+              <div class="panel-body">
+                {% for comment in line.comments %}
+                  <article class="comment-item" data-collection="{{ comment.collection }}">
+                    <span class="comment-meta">{{ comment.collection }}</span>
+                    <span class="comment-text">{{- comment.comment -}}</span>
+                  </article>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='widget.js') }}"></script>
+</body>
+</html>
