@@ -1,6 +1,6 @@
-# CAPÍTULO 0: PREÂMBULO:
+CAPÍTULO 0: PREÂMBULO:
 	Art. 0º: Em nome do Pai, do Filho e do Espírito Santo, nós, legítimos representantes da Igreja Cristã Presbiteriana do Brasil, reunidos em Supremo Concílio, no ano de 1950, com poderes para reforma da Constituição, investidos de toda autoridade para cumprir as resoluções da legislatura de 1946, depositando toda nossa confiança na bênção do Deus Altíssimo e tendo em vista a promoção da paz, disciplina, unidade e edificação do povo de Cristo, elaboramos, decretamos e promulgamos para glória de Deus a seguinte Constituição da Igreja Presbiteriana do Brasil.  
-# CAPÍTULO I: NATUREZA, GOVERNO E FINS DA IGREJA:
+CAPÍTULO I: NATUREZA, GOVERNO E FINS DA IGREJA:
 	Art. 1º. A Igreja Presbiteriana do Brasil é uma federação de igrejas locais, que adota como única regra de fé e prática as Escrituras Sagradas do Velho e Novo Testamentos e como sistema expositivo de doutrina e prática a sua Confissão de Fé e os Catecismos Maior e Breve; rege-se pela presente Constituição; é pessoa jurídica, de acordo com as leis do Brasil, sempre representada civilmente pela sua Comissão Executiva e exerce o seu governo por meio de concílios e indivíduos, regularmente instalados.
 	Art. 2º. A Igreja Presbiteriana do Brasil tem por fim prestar culto a Deus, em espírito e verdade, pregar o Evangelho, batizar os conversos, seus filhos e menores sob sua guarda e "ensinar os fiéis a guardar a doutrina e prática das Escrituras do Antigo e Novo Testamentos, na sua pureza e integridade, bem como promover a apzlicação dos princípios de fraternidade cristã e o crescimento de seus membros na graça e no conhecimento de Nosso Senhor Jesus Cristo".
 	Art. 3º. O poder da igreja é espiritual e administrativo, residindo na corporação, isto é, nos que governam e nos que são governados.
@@ -9,7 +9,7 @@
 			b) pronunciar-se a respeito dos mesmos, bem como sobre questões orçamentárias e administrativas, quando o Conselho o solicitar;
 			c) deliberar sobre a aquisição ou alienação de imóveis e propriedades, tudo de acordo com a presente Constituição e as regras estabelecidas pelos concílios competentes.
 		§ 2º. A autoridade dos que governam é de ordem e de jurisdição. É de ordem, quando exercida por oficiais, individualmente, na administração de sacramentos e na impetração da bênção pelos ministros e na integração de concílios por ministros e presbíteros. É de jurisdição, quando exercida coletivamente por oficiais, em concílios, para legislar, julgar, admitir, excluir ou transferir membros e administrar as comunidades.  
-# CAPÍTULO II: ORGANIZAÇÃO DAS COMUNIDADES LOCAIS:
+CAPÍTULO II: ORGANIZAÇÃO DAS COMUNIDADES LOCAIS:
 	Art. 4º. A igreja local é uma comunidade constituída de crentes professos juntamente com seus filhos e outros menores sob sua guarda, associados para os fins mencionados no art. 2º e com governo próprio, que reside no Conselho.
 		§ 1º. Ficarão a cargo dos presbitérios, juntas missionárias ou dos conselhos, conforme o caso, comunidades que ainda não podem ter governo próprio.
 		§ 2º. Essas comunidades serão chamadas pontos de pregação ou congregações, conforme o seu desenvolvimento, a juízo do respectivo concílio ou junta missionária.
@@ -34,7 +34,7 @@
 		§ 2º. Para tratar dos assuntos a que se referem as alíneas "c", "d" e "f" do parágrafo anterior a assembleia deverá constituir-se de membros civilmente capazes.
 	Art. 10. A presidência da assembleia da igreja cabe ao pastor e na sua ausência, ou impedimento, ao Pastor Auxiliar, se houver.
 		Parágrafo único. Na ausência ou impedimento dos pastores caberá ao Vice-Presidente do Conselho assumir a presidência da assembleia.  
-# CAPÍTULO III: MEMBROS DA IGREJA: 
+CAPÍTULO III: MEMBROS DA IGREJA: 
 	SEÇÃO 1ª - Classificação, Direitos e Deveres dos Membros da Igreja:
 		Art. 11. São membros da Igreja Presbiteriana do Brasil as pessoas batizadas e inscritas no seu rol, bem como as que se lhe tenham unido por adesão ou transferência de outra igreja evangélica e tenham recebido o batismo bíblico.
 		Art. 12. Os membros da igreja são comungantes e não comungantes: comungantes são os que tenham feito a sua pública profissão de fé; não comungantes são os menores de dezoito anos de idade, que, batizados na infância, não tenham feito a sua pública profissão de fé.
@@ -93,7 +93,7 @@
 			d) profissão de fé;
 			e) solicitação dos pais ou responsáveis que tiverem aderido à outra comunidade religiosa, a juízo do Conselho;
 			f) falecimento.  
-# CAPÍTULO IV: OFICIAIS:   
+CAPÍTULO IV: OFICIAIS:   
 	SEÇÃO 1ª - Classificação:
 		Art. 25. A igreja exerce as suas funções na esfera da doutrina, governo e beneficência, mediante oficiais que se classificam em:
 			a) ministros do Evangelho ou presbíteros docentes;
@@ -198,7 +198,7 @@
 		Art. 57. Aos presbíteros e aos diáconos que tenham servido satisfatoriamente a uma igreja por mais de vinte e cinco anos, poderá esta, pelo voto da assembleia, oferecer o título de Presbítero ou Diácono Emérito, respectivamente, sem prejuízo do exercício do seu cargo, se para ele forem reeleitos.
 			Parágrafo único. Os presbíteros eméritos, no caso de não serem reeleitos, poderão assistir às reuniões do Conselho, sem direito a voto.
 		Art. 58. A Junta Diaconal dirigir-se-á por um regimento aprovado pelo Conselho.  
-# CAPÍTULO V: CONCÍLIOS: 
+CAPÍTULO V: CONCÍLIOS: 
 	SEÇÃO 1ª - Concílios em Geral:
 		Art. 59. Os concílios da Igreja Presbiteriana do Brasil são assembleias constituídas de ministros e presbíteros regentes.
 		Art. 60. Estes concílios são: Conselho da igreja, Presbitério, Sínodo e Supremo Concílio.
@@ -365,7 +365,7 @@
 			q) examinar e homologar as atas da Comissão Executiva, inserindo nelas as observações julgadas necessárias;
 			r) defender os direitos, bens e propriedades da Igreja;
 			Parágrafo único. Só o próprio Concílio poderá executar o preceituado nas alíneas "a", "g", "h", "j" e "m".  
-# CAPÍTULO VI: COMISSÕES E OUTRAS ORGANIZAÇÕES: 
+CAPÍTULO VI: COMISSÕES E OUTRAS ORGANIZAÇÕES: 
 	SEÇÃO 1ª - Comissões Eclesiásticas:
 		Art. 98. Podem os concílios nomear comissões, constituídas de ministros e presbíteros, para trabalhar, com poderes específicos, durante as sessões ou nos interregnos, devendo apresentar relatório do seu trabalho.
 		Art. 99. Haverá três categorias de comissões: temporárias, permanentes e especiais.
@@ -397,7 +397,7 @@
 			§ 2º. Cabe ao concílio votar verba para organização e expediente de cada secretaria, devendo ouvir os secretários quanto às necessidades do respectivo departamento.  
 	SEÇÃO 5ª - Entidades Paraeclesiásticas:
 		Art. 107. São entidades paraeclesiásticas aquelas de cuja direção os concílios participam, mas sobre as quais não têm jurisdição.  
-# CAPÍTULO VII: ORDENS DA IGREJA: 
+CAPÍTULO VII: ORDENS DA IGREJA: 
 	SEÇÃO 1ª - Doutrina da Vocação:
 		Art. 108. Vocação para ofício na igreja é a chamada de Deus, pelo Espírito Santo, mediante o testemunho interno de uma boa consciência e a aprovação do povo de Deus, por intermédio de um concílio.
 		Art. 109. Ninguém poderá exercer ofício na igreja sem que seja regularmente eleito, ordenado e instalado no cargo por um concílio competente.

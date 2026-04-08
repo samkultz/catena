@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Catena</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/daniruiz/skeuos-css@master/css/skeuos.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -48,12 +49,12 @@
     <div id="widget" class="box">
       {% for line in lines %}
         <div
-          class="panel{% if not line.comments %} panel-empty{% endif %}"
+          class="panel{% if line.comments %} panel-has-comments{% else %} panel-empty{% endif %}"
           data-panel-id="{{ line.line_number }}"
           style="margin-left: {{ line.indent * 20 }}px;"
         >
           <button
-            class="panel-header"
+            class="panel-header paper"
             type="button"
             aria-expanded="false"
             {% if not line.comments %}disabled{% endif %}
