@@ -1,4 +1,3 @@
-name: "CI/IPB"
 CAPÍTULO 0: PREÂMBULO:
 	Art. 0º: Em nome do Pai, do Filho e do Espírito Santo, nós, legítimos representantes da Igreja Cristã Presbiteriana do Brasil, reunidos em Supremo Concílio, no ano de 1950, com poderes para reforma da Constituição, investidos de toda autoridade para cumprir as resoluções da legislatura de 1946, depositando toda nossa confiança na bênção do Deus Altíssimo e tendo em vista a promoção da paz, disciplina, unidade e edificação do povo de Cristo, elaboramos, decretamos e promulgamos para glória de Deus a seguinte Constituição da Igreja Presbiteriana do Brasil.  
 CAPÍTULO I: NATUREZA, GOVERNO E FINS DA IGREJA:
@@ -494,3 +493,4 @@ CAPÍTULO VII: ORDENS DA IGREJA:
 		Art. 150. Os co-pastores porventura existentes no momento em que entrar em vigor esta Constituição, continuarão em exercício até o término do mandato para o qual foram eleitos por suas igrejas.
 		Art. 151. O Supremo Concílio reunir-se-á extraordinariamente em fevereiro de 1951, com a mesma composição da Assembleia de 1950, para concluir os trabalhos constituintes, isto é, para votar as partes de Disciplina e Liturgia.
 		Art. 152. Até que sejam promulgados o Código de Disciplina e os Princípios de Liturgia, vigorarão as disposições da Constituição de 1937, nas partes que não contrariem a Constituição ora promulgada. E assim, pela autoridade que recebemos, mandamos que esta Constituição seja divulgada e fielmente cumprida em todo o território da Igreja Presbiteriana do Brasil. Templo da Igreja Presbiteriana de Alto Jequitibá, 20 de julho de 1950, em Presidente Soares, Estado de Minas Gerais.
+[{"name": "CI/IPB"}]

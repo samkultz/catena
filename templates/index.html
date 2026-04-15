@@ -52,7 +52,7 @@
         class="search-input"
         type="search"
         placeholder="Pesquisar"
-        aria-label="pesquisar comentários"
+        aria-label="Pesquisar documentos e comentários"
       >
       <label class="search-scope-toggle" for="search-comments-toggle">
         <span>Pesquisar comentários</span>
@@ -65,40 +65,74 @@
       </label>
     </div>
 
-    <div id="widget" class="box paper">
-      {% for line in lines %}
-        <div
-          class="panel{% if line.comments %} panel-has-comments{% else %} panel-empty{% endif %}"
-          data-panel-id="{{ line.line_number }}"
-          style="margin-left: {{ line.indent * 20 }}px;"
-        >
+    {% if documents %}
+      <div class="document-toggle-list" aria-label="Documentos" role="group">
+        {% for document in documents %}
           <button
-            class="panel-header paper"
+            class="document-toggle paper{% if loop.first %} active{% endif %}"
             type="button"
-            aria-expanded="false"
-            {% if not line.comments %}disabled{% endif %}
-            data-search-text="{{ line.search_text }}"
+            aria-pressed="{% if loop.first %}true{% else %}false{% endif %}"
+            data-document-toggle="{{ document.slug }}"
           >
-            {{ line.text }}
+            {{ document.name }}
           </button>
+        {% endfor %}
+      </div>
+    {% endif %}
 
-          {% if line.comments %}
-            <div class="panel-collapse">
-              <div class="panel-body">
-                {% for comment in line.comments %}
-                  <article
-                    class="comment-item"
-                    data-collection="{{ comment.collection }}"
-                    data-search-text="{{ comment.comment | lower }}"
-                  >
-                    <span class="comment-meta">{{ comment.collection }}</span>
-                    <span class="comment-text">{{- comment.comment -}}</span>
-                  </article>
-                {% endfor %}
+    <p id="empty-documents-message" class="empty-documents-message" hidden>
+      Selecione um documento para visualizar.
+    </p>
+
+    <div id="documents" class="documents-grid">
+      {% for document in documents %}
+        <section
+          class="document-panel box paper{% if loop.first %} document-active{% endif %}"
+          data-document-id="{{ document.slug }}"
+          aria-labelledby="document-title-{{ loop.index }}"
+          {% if not loop.first %}hidden{% endif %}
+        >
+          <header class="document-header paper">
+            <h2 id="document-title-{{ loop.index }}">{{ document.name }}</h2>
+          </header>
+
+          <div class="document-lines">
+            {% for line in document.lines %}
+              <div
+                class="panel{% if line.comments %} panel-has-comments{% else %} panel-empty{% endif %}"
+                data-panel-id="{{ document.slug }}:{{ line.line_number }}"
+                style="margin-left: {{ line.indent * 20 }}px;"
+              >
+                <button
+                  class="panel-header paper"
+                  type="button"
+                  aria-expanded="false"
+                  {% if not line.comments %}disabled{% endif %}
+                  data-search-text="{{ line.search_text }}"
+                >
+                  {{ line.text }}
+                </button>
+
+                {% if line.comments %}
+                  <div class="panel-collapse">
+                    <div class="panel-body">
+                      {% for comment in line.comments %}
+                        <article
+                          class="comment-item"
+                          data-collection="{{ comment.collection }}"
+                          data-search-text="{{ comment.comment | lower }}"
+                        >
+                          <span class="comment-meta">{{ comment.collection }}</span>
+                          <span class="comment-text">{{- comment.comment -}}</span>
+                        </article>
+                      {% endfor %}
+                    </div>
+                  </div>
+                {% endif %}
               </div>
-            </div>
-          {% endif %}
-        </div>
+            {% endfor %}
+          </div>
+        </section>
       {% endfor %}
     </div>
   </main>

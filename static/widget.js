@@ -1,4 +1,8 @@
 const panels = document.querySelectorAll(".panel");
+const documentGrid = document.querySelector("#documents");
+const documentPanels = document.querySelectorAll(".document-panel");
+const documentToggles = document.querySelectorAll(".document-toggle");
+const emptyDocumentsMessage = document.querySelector("#empty-documents-message");
 const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
 const backdrop = document.querySelector("#menu-backdrop");
@@ -7,9 +11,11 @@ const collectionToggles = document.querySelectorAll(".collection-toggle");
 const searchInput = document.querySelector("#search-input");
 const searchCommentsToggle = document.querySelector(".search-scope-toggle input[type='checkbox']");
 const COLLECTION_STORAGE_KEY = "catena:collections";
+const DOCUMENT_STORAGE_KEY = "catena:active-documents";
 const PANEL_STORAGE_KEY = "catena:open-panels";
 const MENU_OPEN_MS = 300;
 const MENU_CLOSE_MS = 400;
+const DOCUMENT_PANEL_ANIMATION_MS = 420;
 const headerHighlightTargets = document.querySelectorAll(".panel-header");
 const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 
@@ -33,6 +39,137 @@ function writeStorage(key, value) {
     } catch {
         // Ignore storage failures so the widget still works normally.
     }
+}
+
+function getActiveDocumentIds() {
+    return Array.from(documentToggles)
+        .filter((toggle) => toggle.getAttribute("aria-pressed") === "true")
+        .map((toggle) => toggle.dataset.documentToggle)
+        .filter(Boolean);
+}
+
+function setDocumentButtonState(toggle, isActive) {
+    toggle.classList.toggle("active", isActive);
+    toggle.setAttribute("aria-pressed", String(isActive));
+}
+
+function isDocumentActive(documentPanel) {
+    return Boolean(
+        documentPanel &&
+        documentPanel.classList.contains("document-active") &&
+        !documentPanel.hidden,
+    );
+}
+
+function isPanelInActiveDocument(panel) {
+    return isDocumentActive(panel.closest(".document-panel"));
+}
+
+function persistActiveDocuments() {
+    writeStorage(DOCUMENT_STORAGE_KEY, getActiveDocumentIds());
+}
+
+function clearDocumentVisibilityTimer(documentPanel) {
+    if (!documentPanel._visibilityTimer) {
+        return;
+    }
+
+    window.clearTimeout(documentPanel._visibilityTimer);
+    documentPanel._visibilityTimer = null;
+}
+
+function updateDocumentGridColumns() {
+    if (!documentGrid) {
+        return;
+    }
+
+    const visibleDocumentCount = Array.from(documentPanels)
+        .filter((documentPanel) => !documentPanel.hidden)
+        .length;
+
+    documentGrid.style.setProperty(
+        "--active-document-count",
+        String(Math.max(1, visibleDocumentCount)),
+    );
+}
+
+function showDocumentPanel(documentPanel, { animate = true } = {}) {
+    clearDocumentVisibilityTimer(documentPanel);
+    documentPanel.style.maxHeight = "";
+
+    if (!animate) {
+        documentPanel.hidden = false;
+        documentPanel.classList.add("document-active");
+        documentPanel.classList.remove("document-opening", "document-closing");
+        return;
+    }
+
+    documentPanel.hidden = false;
+    documentPanel.classList.remove("document-active", "document-closing");
+    documentPanel.classList.add("document-opening");
+    void documentPanel.offsetHeight;
+
+    documentPanel.classList.add("document-active");
+    documentPanel.classList.remove("document-opening");
+
+    documentPanel._visibilityTimer = window.setTimeout(() => {
+        documentPanel._visibilityTimer = null;
+        updateDocumentGridColumns();
+    }, DOCUMENT_PANEL_ANIMATION_MS);
+}
+
+function hideDocumentPanel(documentPanel, { animate = true } = {}) {
+    clearDocumentVisibilityTimer(documentPanel);
+    documentPanel.style.maxHeight = "";
+
+    if (documentPanel.hidden) {
+        documentPanel.classList.remove("document-active", "document-opening", "document-closing");
+        return;
+    }
+
+    if (!animate) {
+        documentPanel.hidden = true;
+        documentPanel.classList.remove("document-active", "document-opening", "document-closing");
+        return;
+    }
+
+    documentPanel.classList.remove("document-opening");
+    documentPanel.classList.add("document-closing");
+    void documentPanel.offsetHeight;
+    documentPanel.classList.remove("document-active");
+
+    documentPanel._visibilityTimer = window.setTimeout(() => {
+        documentPanel.hidden = true;
+        documentPanel.classList.remove("document-closing");
+        documentPanel._visibilityTimer = null;
+        updateDocumentGridColumns();
+    }, DOCUMENT_PANEL_ANIMATION_MS);
+}
+
+function syncDocumentVisibility({ persist = true, animate = true } = {}) {
+    const activeDocumentIds = new Set(getActiveDocumentIds());
+
+    for (const documentPanel of documentPanels) {
+        const isActive = activeDocumentIds.has(documentPanel.dataset.documentId);
+
+        if (isActive) {
+            showDocumentPanel(documentPanel, { animate });
+        } else {
+            hideDocumentPanel(documentPanel, { animate });
+        }
+    }
+
+    updateDocumentGridColumns();
+
+    if (emptyDocumentsMessage) {
+        emptyDocumentsMessage.hidden = activeDocumentIds.size > 0;
+    }
+
+    if (persist) {
+        persistActiveDocuments();
+    }
+
+    syncSearchResults();
 }
 
 function updateMenuPush() {
@@ -78,6 +215,17 @@ function persistCollections() {
 
 function openPanel(panel) {
     const header = panel.querySelector(".panel-header");
+    const collapse = panel.querySelector(".panel-collapse");
+
+    if (panel.classList.contains("open")) {
+        updatePanelHeight(panel);
+        return;
+    }
+
+    if (collapse) {
+        collapse.style.maxHeight = "0px";
+        void collapse.offsetHeight;
+    }
 
     panel.classList.add("open");
 
@@ -183,6 +331,11 @@ function restorePanel(panel) {
 function closePanel(panel) {
     const header = panel.querySelector(".panel-header");
     const collapse = panel.querySelector(".panel-collapse");
+
+    if (collapse) {
+        collapse.style.maxHeight = `${collapse.scrollHeight}px`;
+        void collapse.offsetHeight;
+    }
 
     panel.classList.remove("open");
 
@@ -407,6 +560,16 @@ function syncSearchResults() {
     applySearchHighlights(query, includeComments);
 
     for (const panel of panels) {
+        if (!isPanelInActiveDocument(panel)) {
+            panel.classList.remove("panel-search-hidden");
+
+            if (panel.dataset.searchLockOpen === "true") {
+                clearSearchOpenState(panel);
+            }
+
+            continue;
+        }
+
         const header = panel.querySelector(".panel-header");
         const commentItems = panel.querySelectorAll(".comment-item");
         const headerMatches = !query || getSearchableText(header).includes(query);
@@ -528,6 +691,23 @@ function restoreCollections() {
     }
 }
 
+function restoreActiveDocuments() {
+    const storedDocumentIds = readStorage(DOCUMENT_STORAGE_KEY, null);
+
+    if (!Array.isArray(storedDocumentIds)) {
+        return;
+    }
+
+    const activeDocumentIds = new Set(storedDocumentIds.map(String));
+
+    for (const toggle of documentToggles) {
+        setDocumentButtonState(
+            toggle,
+            activeDocumentIds.has(toggle.dataset.documentToggle),
+        );
+    }
+}
+
 function restoreOpenPanels() {
     const storedPanelIds = readStorage(PANEL_STORAGE_KEY, []);
 
@@ -616,6 +796,15 @@ for (const toggle of collectionToggles) {
     toggle.addEventListener("change", syncCollectionVisibility);
 }
 
+for (const toggle of documentToggles) {
+    toggle.addEventListener("click", () => {
+        const isActive = toggle.getAttribute("aria-pressed") === "true";
+
+        setDocumentButtonState(toggle, !isActive);
+        syncDocumentVisibility();
+    });
+}
+
 if (searchInput) {
     searchInput.addEventListener("input", syncSearchResults);
 }
@@ -625,6 +814,8 @@ if (searchCommentsToggle) {
 }
 
 restoreCollections();
+restoreActiveDocuments();
+syncDocumentVisibility({ persist: false, animate: false });
 syncCollectionVisibility({ persist: false });
 restoreOpenPanels();
 syncSearchResults();
