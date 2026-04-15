@@ -2,12 +2,16 @@ const panels = document.querySelectorAll(".panel");
 const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
 const backdrop = document.querySelector("#menu-backdrop");
+const container = document.querySelector(".container");
 const collectionToggles = document.querySelectorAll(".collection-toggle");
 const searchInput = document.querySelector("#search-input");
+const searchCommentsToggle = document.querySelector(".search-scope-toggle input[type='checkbox']");
 const COLLECTION_STORAGE_KEY = "catena:collections";
 const PANEL_STORAGE_KEY = "catena:open-panels";
-const BACKDROP_FADE_MS = 220;
-const highlightTargets = document.querySelectorAll(".panel-header, .comment-meta, .comment-text");
+const MENU_OPEN_MS = 300;
+const MENU_CLOSE_MS = 400;
+const headerHighlightTargets = document.querySelectorAll(".panel-header");
+const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 
 function readStorage(key, fallback) {
     try {
@@ -31,13 +35,31 @@ function writeStorage(key, value) {
     }
 }
 
+function updateMenuPush() {
+    if (!container) {
+        return;
+    }
+
+    const { right } = container.getBoundingClientRect();
+    const shift = Math.max(0, window.innerWidth - right);
+
+    document.body.style.setProperty("--menu-open-shift", `${shift}px`);
+}
+
 function escapeRegExp(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function getSearchableText(element) {
+    if (!element) {
+        return "";
+    }
+    return (element.dataset.searchText ?? "").toLocaleLowerCase();
+}
+
 function getOpenPanelIds() {
     return Array.from(panels)
-        .filter((panel) => panel.classList.contains("open"))
+        .filter((panel) => panel.classList.contains("open") && panel.dataset.searchOpenedByFilter !== "true")
         .map((panel) => panel.dataset.panelId)
         .filter(Boolean);
 }
@@ -111,10 +133,18 @@ function applyHighlight(element, query) {
     element.replaceChildren(fragment);
 }
 
-function applySearchHighlights(query) {
-    for (const target of highlightTargets) {
+function applySearchHighlights(query, includeComments) {
+    for (const target of headerHighlightTargets) {
         applyHighlight(target, query);
     }
+
+    for (const target of commentHighlightTargets) {
+        applyHighlight(target, includeComments ? query : "");
+    }
+}
+
+function shouldSearchComments() {
+    return searchCommentsToggle?.checked ?? true;
 }
 
 function restorePanel(panel) {
@@ -178,6 +208,26 @@ function updatePanelHeight(panel) {
         : "0px";
 }
 
+function isCommentCollectionVisible(commentItem) {
+    return commentItem.dataset.collectionVisible !== "false";
+}
+
+function isCommentSearchVisible(commentItem) {
+    return commentItem.dataset.searchVisible !== "false";
+}
+
+function isCommentVisible(commentItem) {
+    return isCommentCollectionVisible(commentItem) && isCommentSearchVisible(commentItem);
+}
+
+function applyCommentVisibility(commentItem) {
+    if (isCommentVisible(commentItem)) {
+        showCommentItem(commentItem);
+    } else {
+        hideCommentItem(commentItem);
+    }
+}
+
 function freezePanelHeight(panel) {
     const collapse = panel.querySelector(".panel-collapse");
 
@@ -188,14 +238,14 @@ function freezePanelHeight(panel) {
     collapse.style.maxHeight = `${collapse.scrollHeight}px`;
 }
 
-function syncCommentSpacing(panel, enabledCollections) {
+function syncCommentSpacing(panel) {
     const commentItems = panel.querySelectorAll(".comment-item");
     let seenVisibleComment = false;
 
     for (const commentItem of commentItems) {
         commentItem.classList.remove("comment-spaced");
 
-        if (!enabledCollections.has(commentItem.dataset.collection)) {
+        if (!isCommentVisible(commentItem)) {
             continue;
         }
 
@@ -272,6 +322,15 @@ function hideCommentItem(commentItem) {
     commentItem.addEventListener("transitionend", commentItem._transitionHandler);
 }
 
+function clearSearchOpenState(panel) {
+    if (panel.dataset.searchOpenedByFilter === "true") {
+        closePanel(panel);
+    }
+
+    delete panel.dataset.searchOpenedByFilter;
+    delete panel.dataset.searchLockOpen;
+}
+
 if (typeof ResizeObserver !== "undefined") {
     const panelBodyObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -299,12 +358,20 @@ function setMenuOpen(isOpen) {
         return;
     }
 
+    if (document.body._menuCloseTimer) {
+        window.clearTimeout(document.body._menuCloseTimer);
+        document.body._menuCloseTimer = null;
+    }
+
     menuToggle.setAttribute("aria-expanded", String(isOpen));
     menu.setAttribute("aria-hidden", String(!isOpen));
-    menu.classList.toggle("open", isOpen);
-    document.body.classList.toggle("menu-open", isOpen);
 
     if (isOpen) {
+        updateMenuPush();
+        document.body.classList.remove("menu-closing");
+        menu.classList.add("open");
+        document.body.classList.add("menu-open");
+
         if (backdrop._hideTimer) {
             window.clearTimeout(backdrop._hideTimer);
             backdrop._hideTimer = null;
@@ -316,37 +383,80 @@ function setMenuOpen(isOpen) {
         return;
     }
 
+    document.body.classList.add("menu-closing");
+    menu.classList.remove("open");
+    document.body.classList.remove("menu-open");
     backdrop.classList.remove("open");
+
+    document.body._menuCloseTimer = window.setTimeout(() => {
+        document.body.classList.remove("menu-closing");
+        document.body._menuCloseTimer = null;
+    }, MENU_CLOSE_MS);
+
     backdrop._hideTimer = window.setTimeout(() => {
         backdrop.hidden = true;
         backdrop._hideTimer = null;
-    }, BACKDROP_FADE_MS);
-}
-
-function getPanelSearchText(panel) {
-    const header = panel.querySelector(".panel-header");
-    const visibleCommentItems = panel.querySelectorAll(".comment-item:not(.comment-hidden)");
-    const parts = [];
-
-    if (header) {
-        parts.push(header.textContent || "");
-    }
-
-    for (const commentItem of visibleCommentItems) {
-        parts.push(commentItem.textContent || "");
-    }
-
-    return parts.join(" ").toLocaleLowerCase();
+    }, MENU_CLOSE_MS);
 }
 
 function syncSearchResults() {
     const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+    const includeComments = shouldSearchComments();
+    const searchComments = Boolean(query && includeComments);
 
-    applySearchHighlights(query);
+    applySearchHighlights(query, includeComments);
 
     for (const panel of panels) {
-        const matches = !query || getPanelSearchText(panel).includes(query);
+        const header = panel.querySelector(".panel-header");
+        const commentItems = panel.querySelectorAll(".comment-item");
+        const headerMatches = !query || getSearchableText(header).includes(query);
+        let hasMatchingComment = false;
+
+        if (commentItems.length > 0) {
+            freezePanelHeight(panel);
+        }
+
+        for (const commentItem of commentItems) {
+            let searchVisible = true;
+
+            if (searchComments) {
+                searchVisible = isCommentCollectionVisible(commentItem) &&
+                    getSearchableText(commentItem).includes(query);
+            }
+
+            commentItem.dataset.searchVisible = String(searchVisible);
+
+            if (searchComments && searchVisible) {
+                hasMatchingComment = true;
+            }
+
+            applyCommentVisibility(commentItem);
+        }
+
+        syncCommentSpacing(panel);
+
+        const matches = !query || headerMatches || hasMatchingComment;
         panel.classList.toggle("panel-search-hidden", !matches);
+
+        if (searchComments && hasMatchingComment) {
+            panel.dataset.searchLockOpen = "true";
+
+            if (!panel.classList.contains("open")) {
+                panel.dataset.searchOpenedByFilter = "true";
+                openPanel(panel);
+            } else {
+                updatePanelHeight(panel);
+            }
+            continue;
+        }
+
+        if (panel.dataset.searchLockOpen === "true") {
+            clearSearchOpenState(panel);
+        }
+
+        if (panel.classList.contains("open")) {
+            updatePanelHeight(panel);
+        }
     }
 
 }
@@ -368,20 +478,20 @@ function syncCollectionVisibility({ persist = true } = {}) {
         }
 
         freezePanelHeight(panel);
-        syncCommentSpacing(panel, enabledCollections);
-
         let hasVisibleComment = false;
 
         for (const commentItem of commentItems) {
             const isEnabled = enabledCollections.has(commentItem.dataset.collection);
 
+            commentItem.dataset.collectionVisible = String(isEnabled);
+            applyCommentVisibility(commentItem);
+
             if (isEnabled) {
-                showCommentItem(commentItem);
                 hasVisibleComment = true;
-            } else {
-                hideCommentItem(commentItem);
             }
         }
+
+        syncCommentSpacing(panel);
 
         header.disabled = false;
         panel.dataset.hasVisibleComments = String(hasVisibleComment);
@@ -455,6 +565,10 @@ for (const panel of panels) {
             return;
         }
 
+        if (panel.dataset.searchLockOpen === "true") {
+            return;
+        }
+
         if (panel.dataset.hasVisibleComments === "false") {
             return;
         }
@@ -476,6 +590,8 @@ for (const panel of panels) {
 }
 
 window.addEventListener("resize", () => {
+    updateMenuPush();
+
     for (const panel of panels) {
         if (panel.classList.contains("open")) {
             updatePanelHeight(panel);
@@ -504,7 +620,12 @@ if (searchInput) {
     searchInput.addEventListener("input", syncSearchResults);
 }
 
+if (searchCommentsToggle) {
+    searchCommentsToggle.addEventListener("change", syncSearchResults);
+}
+
 restoreCollections();
 syncCollectionVisibility({ persist: false });
 restoreOpenPanels();
 syncSearchResults();
+updateMenuPush();

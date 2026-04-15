@@ -54,9 +54,18 @@
         placeholder="Pesquisar"
         aria-label="pesquisar comentários"
       >
+      <label class="search-scope-toggle" for="search-comments-toggle">
+        <span>Pesquisar comentários</span>
+        <input
+          id="search-comments-toggle"
+          type="checkbox"
+          name="search-comments"
+          checked
+        >
+      </label>
     </div>
 
-    <div id="widget" class="box">
+    <div id="widget" class="box paper">
       {% for line in lines %}
         <div
           class="panel{% if line.comments %} panel-has-comments{% else %} panel-empty{% endif %}"
@@ -68,6 +77,7 @@
             type="button"
             aria-expanded="false"
             {% if not line.comments %}disabled{% endif %}
+            data-search-text="{{ line.search_text }}"
           >
             {{ line.text }}
           </button>
@@ -76,7 +86,11 @@
             <div class="panel-collapse">
               <div class="panel-body">
                 {% for comment in line.comments %}
-                  <article class="comment-item" data-collection="{{ comment.collection }}">
+                  <article
+                    class="comment-item"
+                    data-collection="{{ comment.collection }}"
+                    data-search-text="{{ comment.comment | lower }}"
+                  >
                     <span class="comment-meta">{{ comment.collection }}</span>
                     <span class="comment-text">{{- comment.comment -}}</span>
                   </article>

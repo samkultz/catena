@@ -34,6 +34,7 @@ def parse_lines(path):
             items.append({
                 "line_number": n,
                 "text": expanded.strip(),
+                "search_text": expanded.strip().lower(),
                 "indent": indent,
                 "comments": comments.get(n, []),
             })
