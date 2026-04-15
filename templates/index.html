@@ -5,7 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Catena</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/daniruiz/skeuos-css@master/css/skeuos.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link
+    id="theme-stylesheet"
+    rel="stylesheet"
+    href="{{ url_for('static', filename='style_light.css') }}"
+    data-style-light="{{ url_for('static', filename='style_light.css') }}"
+    data-style-light-simple="{{ url_for('static', filename='style_light_simple.css') }}"
+    data-style-dark="{{ url_for('static', filename='style_dark.css') }}"
+    data-style-dark-simple="{{ url_for('static', filename='style_dark_simple.css') }}"
+  >
 </head>
 <body>
   <button
@@ -57,6 +65,15 @@
           class="display-setting-checkbox"
           type="checkbox"
           aria-label="Simple graphics"
+        >
+      </label>
+      <label class="display-setting-option">
+        <span>Night mode</span>
+        <input
+          id="night-mode-toggle"
+          class="display-setting-checkbox"
+          type="checkbox"
+          aria-label="Night mode"
         >
       </label>
     </div>
@@ -122,6 +139,7 @@
               <div
                 class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
                 data-panel-id="{{ document.slug }}:{{ line.line_number }}"
+                data-indent="{{ line.indent }}"
                 style="margin-left: {{ line.indent * 20 }}px;"
               >
                 <div

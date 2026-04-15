@@ -5,7 +5,7 @@ from flask import Flask, render_template
 
 app = Flask(__name__)
 
-BASE_FILES_DIR = Path("base_files")
+base_files_DIR = Path("utils/base_files")
 
 
 def metadata_name(metadata, fallback):
@@ -44,7 +44,7 @@ def read_markdown_with_metadata(path):
 
 
 def load_comments(document_stem):
-    path = BASE_FILES_DIR / f"comments.{document_stem}.json"
+    path = base_files_DIR / f"comments.{document_stem}.json"
 
     if not path.exists():
         return [], {}
@@ -100,7 +100,7 @@ def load_documents():
     documents = []
     collection_names = []
 
-    for path in sorted(BASE_FILES_DIR.glob("*.md"), key=lambda item: item.stem.lower()):
+    for path in sorted(base_files_DIR.glob("*.md"), key=lambda item: item.stem.lower()):
         raw_lines, metadata, metadata_line_index = read_markdown_with_metadata(path)
         raw_comments, comments = load_comments(path.stem)
 

@@ -265,6 +265,22 @@ body.menu-closing .menu-backdrop {
         filter 160ms ease,
         box-shadow 160ms ease,
         transform 160ms ease;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.document-toggle[draggable="true"] {
+    cursor: grab;
+}
+
+.document-toggle-list.document-toggle-list-dragging,
+.document-toggle.document-toggle-dragging {
+    cursor: grabbing;
+}
+
+.document-toggle.document-toggle-dragging {
+    opacity: 0.54;
+    transform: scale(0.96);
 }
 
 .document-toggle:hover {
@@ -482,6 +498,11 @@ body.menu-closing .menu-backdrop {
 
 .panel.panel-search-hidden {
     display: none;
+}
+
+.panel.panel-search-context > .panel-header {
+    color: #6f7377;
+    opacity: 0.82;
 }
 
 .comment-item {

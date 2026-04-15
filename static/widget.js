@@ -1,8 +1,10 @@
 const panels = document.querySelectorAll(".panel");
 const documentGrid = document.querySelector("#documents");
+const documentToggleList = document.querySelector(".document-toggle-list");
 const documentPanels = document.querySelectorAll(".document-panel");
 const documentToggles = document.querySelectorAll(".document-toggle");
 const emptyDocumentsMessage = document.querySelector("#empty-documents-message");
+const themeStylesheet = document.querySelector("#theme-stylesheet");
 const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
 const backdrop = document.querySelector("#menu-backdrop");
@@ -12,16 +14,21 @@ const searchInput = document.querySelector("#search-input");
 const searchCommentsToggle = document.querySelector(".search-scope-toggle input[type='checkbox']");
 const disableAnimationsToggle = document.querySelector("#disable-animations-toggle");
 const simpleGraphicsToggle = document.querySelector("#simple-graphics-toggle");
+const nightModeToggle = document.querySelector("#night-mode-toggle");
 const COLLECTION_STORAGE_KEY = "catena:collections";
 const DOCUMENT_STORAGE_KEY = "catena:active-documents";
+const DOCUMENT_ORDER_STORAGE_KEY = "catena:document-order";
 const PANEL_STORAGE_KEY = "catena:open-panels";
 const DISABLE_ANIMATIONS_STORAGE_KEY = "catena:disable-animations";
 const SIMPLE_GRAPHICS_STORAGE_KEY = "catena:simple-graphics";
+const NIGHT_MODE_STORAGE_KEY = "catena:night-mode";
 const MENU_OPEN_MS = 300;
 const MENU_CLOSE_MS = 400;
 const DOCUMENT_PANEL_ANIMATION_MS = 420;
 const headerHighlightTargets = document.querySelectorAll(".panel-header");
 const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
+let draggedDocumentToggle = null;
+let suppressDocumentToggleClick = false;
 
 function readStorage(key, fallback) {
     try {
@@ -63,9 +70,32 @@ function isAnimationsDisabled() {
     return document.body.classList.contains("animations-disabled");
 }
 
+function syncThemeStylesheet() {
+    if (!themeStylesheet) {
+        return;
+    }
+
+    const isSimple = simpleGraphicsToggle?.checked ?? false;
+    const isDark = nightModeToggle?.checked ?? false;
+    let stylesheetUrl = themeStylesheet.dataset.styleLight;
+
+    if (isDark && isSimple) {
+        stylesheetUrl = themeStylesheet.dataset.styleDarkSimple;
+    } else if (isDark) {
+        stylesheetUrl = themeStylesheet.dataset.styleDark;
+    } else if (isSimple) {
+        stylesheetUrl = themeStylesheet.dataset.styleLightSimple;
+    }
+
+    if (stylesheetUrl && themeStylesheet.getAttribute("href") !== stylesheetUrl) {
+        themeStylesheet.setAttribute("href", stylesheetUrl);
+    }
+}
+
 function setDisplayPreference(button, bodyClass, storageKey, isActive, { persist = true } = {}) {
     setPressedButtonState(button, isActive);
     document.body.classList.toggle(bodyClass, isActive);
+    syncThemeStylesheet();
 
     if (persist) {
         writeStorage(storageKey, isActive);
@@ -87,13 +117,107 @@ function restoreDisplayPreferences() {
         readStorage(SIMPLE_GRAPHICS_STORAGE_KEY, false) === true,
         { persist: false },
     );
+    setDisplayPreference(
+        nightModeToggle,
+        "night-mode",
+        NIGHT_MODE_STORAGE_KEY,
+        readStorage(NIGHT_MODE_STORAGE_KEY, false) === true,
+        { persist: false },
+    );
+    syncThemeStylesheet();
 }
 
 function getActiveDocumentIds() {
-    return Array.from(documentToggles)
+    return getDocumentTogglesInDomOrder()
         .filter((toggle) => toggle.getAttribute("aria-pressed") === "true")
         .map((toggle) => toggle.dataset.documentToggle)
         .filter(Boolean);
+}
+
+function getDocumentTogglesInDomOrder() {
+    if (!documentToggleList) {
+        return Array.from(documentToggles);
+    }
+
+    return Array.from(documentToggleList.querySelectorAll(".document-toggle"));
+}
+
+function getDocumentPanelById(documentId) {
+    return Array.from(documentPanels).find(
+        (documentPanel) => documentPanel.dataset.documentId === documentId,
+    );
+}
+
+function getDocumentOrder() {
+    return getDocumentTogglesInDomOrder()
+        .map((toggle) => toggle.dataset.documentToggle)
+        .filter(Boolean);
+}
+
+function persistDocumentOrder() {
+    writeStorage(DOCUMENT_ORDER_STORAGE_KEY, getDocumentOrder());
+}
+
+function syncDocumentPanelOrder() {
+    if (!documentGrid) {
+        return;
+    }
+
+    for (const documentId of getDocumentOrder()) {
+        const documentPanel = getDocumentPanelById(documentId);
+
+        if (documentPanel) {
+            documentGrid.appendChild(documentPanel);
+        }
+    }
+}
+
+function restoreDocumentOrder() {
+    if (!documentToggleList) {
+        return;
+    }
+
+    const storedDocumentOrder = readStorage(DOCUMENT_ORDER_STORAGE_KEY, null);
+
+    if (!Array.isArray(storedDocumentOrder)) {
+        syncDocumentPanelOrder();
+        return;
+    }
+
+    const togglesById = new Map(
+        Array.from(documentToggles).map((toggle) => [toggle.dataset.documentToggle, toggle]),
+    );
+    const restoredIds = new Set();
+
+    for (const documentId of storedDocumentOrder) {
+        const toggle = togglesById.get(String(documentId));
+
+        if (!toggle) {
+            continue;
+        }
+
+        documentToggleList.appendChild(toggle);
+        restoredIds.add(toggle.dataset.documentToggle);
+    }
+
+    for (const toggle of documentToggles) {
+        if (!restoredIds.has(toggle.dataset.documentToggle)) {
+            documentToggleList.appendChild(toggle);
+        }
+    }
+
+    syncDocumentPanelOrder();
+}
+
+function ensureActiveDocumentSelection() {
+    const activeDocumentIds = getActiveDocumentIds();
+
+    if (activeDocumentIds.length > 0 || documentToggles.length === 0) {
+        return activeDocumentIds;
+    }
+
+    setDocumentButtonState(documentToggles[0], true);
+    return getActiveDocumentIds();
 }
 
 function setDocumentButtonState(toggle, isActive) {
@@ -143,6 +267,36 @@ function updateDocumentGridColumns() {
         "--active-document-count",
         String(Math.max(1, visibleDocumentCount)),
     );
+}
+
+function moveDraggedDocumentToggle(event) {
+    if (!documentToggleList || !draggedDocumentToggle) {
+        return;
+    }
+
+    const targetToggle = event.target.closest(".document-toggle");
+
+    if (!targetToggle || targetToggle === draggedDocumentToggle) {
+        if (!targetToggle && documentToggleList.contains(event.target)) {
+            documentToggleList.appendChild(draggedDocumentToggle);
+            syncDocumentPanelOrder();
+            updateDocumentGridColumns();
+        }
+
+        return;
+    }
+
+    const targetRect = targetToggle.getBoundingClientRect();
+    const shouldInsertAfter = event.clientX > targetRect.left + targetRect.width / 2;
+    const referenceToggle = shouldInsertAfter ? targetToggle.nextSibling : targetToggle;
+
+    if (referenceToggle === draggedDocumentToggle || referenceToggle === draggedDocumentToggle.nextSibling) {
+        return;
+    }
+
+    documentToggleList.insertBefore(draggedDocumentToggle, referenceToggle);
+    syncDocumentPanelOrder();
+    updateDocumentGridColumns();
 }
 
 function showDocumentPanel(documentPanel, { animate = true } = {}) {
@@ -199,7 +353,7 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
 }
 
 function syncDocumentVisibility({ persist = true, animate = true } = {}) {
-    const activeDocumentIds = new Set(getActiveDocumentIds());
+    const activeDocumentIds = new Set(ensureActiveDocumentSelection());
 
     for (const documentPanel of documentPanels) {
         const isActive = activeDocumentIds.has(documentPanel.dataset.documentId);
@@ -622,14 +776,49 @@ function setMenuOpen(isOpen) {
     }, MENU_CLOSE_MS);
 }
 
+function getPanelIndent(panel) {
+    const indent = Number.parseInt(panel.dataset.indent || "0", 10);
+
+    return Number.isNaN(indent) ? 0 : indent;
+}
+
+function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
+    let targetIndent = getPanelIndent(panel) - 1;
+    let previousPanel = panel.previousElementSibling;
+
+    while (targetIndent >= 0 && previousPanel) {
+        if (!previousPanel.classList.contains("panel")) {
+            previousPanel = previousPanel.previousElementSibling;
+            continue;
+        }
+
+        const previousIndent = getPanelIndent(previousPanel);
+
+        if (previousIndent === targetIndent) {
+            if (!matchingPanels.has(previousPanel)) {
+                contextPanels.add(previousPanel);
+            }
+
+            targetIndent -= 1;
+        }
+
+        previousPanel = previousPanel.previousElementSibling;
+    }
+}
+
 function syncSearchResults() {
     const query = (searchInput?.value || "").trim().toLocaleLowerCase();
     const includeComments = shouldSearchComments();
     const searchComments = Boolean(query && includeComments);
+    const matchingPanels = new Set();
+    const panelsWithMatchingComments = new Set();
+    const contextPanels = new Set();
 
     applySearchHighlights(query, includeComments);
 
     for (const panel of panels) {
+        panel.classList.remove("panel-search-context");
+
         if (!isPanelInActiveDocument(panel)) {
             panel.classList.remove("panel-search-hidden");
 
@@ -668,10 +857,33 @@ function syncSearchResults() {
 
         syncCommentSpacing(panel);
 
-        const matches = !query || headerMatches || hasMatchingComment;
-        panel.classList.toggle("panel-search-hidden", !matches);
+        if (!query || headerMatches || hasMatchingComment) {
+            matchingPanels.add(panel);
+        }
 
         if (searchComments && hasMatchingComment) {
+            panelsWithMatchingComments.add(panel);
+        }
+    }
+
+    if (query) {
+        for (const panel of matchingPanels) {
+            addSearchContextAncestors(panel, matchingPanels, contextPanels);
+        }
+    }
+
+    for (const panel of panels) {
+        if (!isPanelInActiveDocument(panel)) {
+            continue;
+        }
+
+        const matches = matchingPanels.has(panel);
+        const isContext = contextPanels.has(panel);
+
+        panel.classList.toggle("panel-search-hidden", query && !matches && !isContext);
+        panel.classList.toggle("panel-search-context", query && isContext);
+
+        if (panelsWithMatchingComments.has(panel)) {
             panel.dataset.searchLockOpen = "true";
 
             if (!panel.classList.contains("open")) {
@@ -876,9 +1088,65 @@ for (const toggle of collectionToggles) {
     toggle.addEventListener("change", syncCollectionVisibility);
 }
 
+if (documentToggleList) {
+    documentToggleList.addEventListener("dragover", (event) => {
+        if (!draggedDocumentToggle) {
+            return;
+        }
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        moveDraggedDocumentToggle(event);
+    });
+
+    documentToggleList.addEventListener("drop", (event) => {
+        if (!draggedDocumentToggle) {
+            return;
+        }
+
+        event.preventDefault();
+        moveDraggedDocumentToggle(event);
+        persistDocumentOrder();
+    });
+}
+
 for (const toggle of documentToggles) {
-    toggle.addEventListener("click", () => {
+    toggle.draggable = true;
+
+    toggle.addEventListener("dragstart", (event) => {
+        draggedDocumentToggle = toggle;
+        suppressDocumentToggleClick = true;
+        toggle.classList.add("document-toggle-dragging");
+        documentToggleList?.classList.add("document-toggle-list-dragging");
+
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", toggle.dataset.documentToggle || "");
+        }
+    });
+
+    toggle.addEventListener("dragend", () => {
+        toggle.classList.remove("document-toggle-dragging");
+        documentToggleList?.classList.remove("document-toggle-list-dragging");
+        draggedDocumentToggle = null;
+        persistDocumentOrder();
+
+        window.setTimeout(() => {
+            suppressDocumentToggleClick = false;
+        }, 0);
+    });
+
+    toggle.addEventListener("click", (event) => {
+        if (suppressDocumentToggleClick) {
+            event.preventDefault();
+            return;
+        }
+
         const isActive = toggle.getAttribute("aria-pressed") === "true";
+
+        if (isActive && getActiveDocumentIds().length <= 1) {
+            return;
+        }
 
         setDocumentButtonState(toggle, !isActive);
         syncDocumentVisibility();
@@ -907,6 +1175,17 @@ if (simpleGraphicsToggle) {
     });
 }
 
+if (nightModeToggle) {
+    nightModeToggle.addEventListener("change", () => {
+        setDisplayPreference(
+            nightModeToggle,
+            "night-mode",
+            NIGHT_MODE_STORAGE_KEY,
+            nightModeToggle.checked,
+        );
+    });
+}
+
 if (searchInput) {
     searchInput.addEventListener("input", syncSearchResults);
 }
@@ -917,6 +1196,7 @@ if (searchCommentsToggle) {
 
 restoreDisplayPreferences();
 restoreCollections();
+restoreDocumentOrder();
 restoreActiveDocuments();
 syncDocumentVisibility({ persist: false, animate: false });
 syncCollectionVisibility({ persist: false });
