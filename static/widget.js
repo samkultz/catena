@@ -10,9 +10,13 @@ const container = document.querySelector(".container");
 const collectionToggles = document.querySelectorAll(".collection-toggle");
 const searchInput = document.querySelector("#search-input");
 const searchCommentsToggle = document.querySelector(".search-scope-toggle input[type='checkbox']");
+const disableAnimationsToggle = document.querySelector("#disable-animations-toggle");
+const simpleGraphicsToggle = document.querySelector("#simple-graphics-toggle");
 const COLLECTION_STORAGE_KEY = "catena:collections";
 const DOCUMENT_STORAGE_KEY = "catena:active-documents";
 const PANEL_STORAGE_KEY = "catena:open-panels";
+const DISABLE_ANIMATIONS_STORAGE_KEY = "catena:disable-animations";
+const SIMPLE_GRAPHICS_STORAGE_KEY = "catena:simple-graphics";
 const MENU_OPEN_MS = 300;
 const MENU_CLOSE_MS = 400;
 const DOCUMENT_PANEL_ANIMATION_MS = 420;
@@ -41,6 +45,50 @@ function writeStorage(key, value) {
     }
 }
 
+function setPressedButtonState(button, isPressed) {
+    if (!button) {
+        return;
+    }
+
+    if (button.type === "checkbox") {
+        button.checked = isPressed;
+        return;
+    }
+
+    button.classList.toggle("active", isPressed);
+    button.setAttribute("aria-pressed", String(isPressed));
+}
+
+function isAnimationsDisabled() {
+    return document.body.classList.contains("animations-disabled");
+}
+
+function setDisplayPreference(button, bodyClass, storageKey, isActive, { persist = true } = {}) {
+    setPressedButtonState(button, isActive);
+    document.body.classList.toggle(bodyClass, isActive);
+
+    if (persist) {
+        writeStorage(storageKey, isActive);
+    }
+}
+
+function restoreDisplayPreferences() {
+    setDisplayPreference(
+        disableAnimationsToggle,
+        "animations-disabled",
+        DISABLE_ANIMATIONS_STORAGE_KEY,
+        readStorage(DISABLE_ANIMATIONS_STORAGE_KEY, false) === true,
+        { persist: false },
+    );
+    setDisplayPreference(
+        simpleGraphicsToggle,
+        "simple-graphics",
+        SIMPLE_GRAPHICS_STORAGE_KEY,
+        readStorage(SIMPLE_GRAPHICS_STORAGE_KEY, false) === true,
+        { persist: false },
+    );
+}
+
 function getActiveDocumentIds() {
     return Array.from(documentToggles)
         .filter((toggle) => toggle.getAttribute("aria-pressed") === "true")
@@ -51,6 +99,10 @@ function getActiveDocumentIds() {
 function setDocumentButtonState(toggle, isActive) {
     toggle.classList.toggle("active", isActive);
     toggle.setAttribute("aria-pressed", String(isActive));
+}
+
+function isPanelHeaderDisabled(header) {
+    return header?.getAttribute("aria-disabled") === "true";
 }
 
 function isDocumentActive(documentPanel) {
@@ -97,7 +149,7 @@ function showDocumentPanel(documentPanel, { animate = true } = {}) {
     clearDocumentVisibilityTimer(documentPanel);
     documentPanel.style.maxHeight = "";
 
-    if (!animate) {
+    if (!animate || isAnimationsDisabled()) {
         documentPanel.hidden = false;
         documentPanel.classList.add("document-active");
         documentPanel.classList.remove("document-opening", "document-closing");
@@ -127,7 +179,7 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
         return;
     }
 
-    if (!animate) {
+    if (!animate || isAnimationsDisabled()) {
         documentPanel.hidden = true;
         documentPanel.classList.remove("document-active", "document-opening", "document-closing");
         return;
@@ -426,6 +478,12 @@ function showCommentItem(commentItem) {
 
     clearCommentTransition(commentItem);
 
+    if (isAnimationsDisabled()) {
+        commentItem.classList.remove("comment-hidden");
+        commentItem.style.height = "auto";
+        return;
+    }
+
     const startHeight = commentItem.getBoundingClientRect().height;
 
     commentItem.classList.remove("comment-hidden");
@@ -456,6 +514,12 @@ function hideCommentItem(commentItem) {
     }
 
     clearCommentTransition(commentItem);
+
+    if (isAnimationsDisabled()) {
+        commentItem.classList.add("comment-hidden");
+        commentItem.style.height = "0px";
+        return;
+    }
 
     const startHeight = commentItem.getBoundingClientRect().height;
 
@@ -540,6 +604,12 @@ function setMenuOpen(isOpen) {
     menu.classList.remove("open");
     document.body.classList.remove("menu-open");
     backdrop.classList.remove("open");
+
+    if (isAnimationsDisabled()) {
+        document.body.classList.remove("menu-closing");
+        backdrop.hidden = true;
+        return;
+    }
 
     document.body._menuCloseTimer = window.setTimeout(() => {
         document.body.classList.remove("menu-closing");
@@ -656,7 +726,6 @@ function syncCollectionVisibility({ persist = true } = {}) {
 
         syncCommentSpacing(panel);
 
-        header.disabled = false;
         panel.dataset.hasVisibleComments = String(hasVisibleComment);
         panel.classList.toggle("panel-has-visible-comments", hasVisibleComment);
         panel.classList.remove("comment-disabled");
@@ -724,7 +793,7 @@ function restoreOpenPanels() {
 
         const header = panel.querySelector(".panel-header");
 
-        if (!header || header.disabled || panel.dataset.hasVisibleComments === "false") {
+        if (!header || isPanelHeaderDisabled(header) || panel.dataset.hasVisibleComments === "false") {
             continue;
         }
 
@@ -740,8 +809,8 @@ for (const panel of panels) {
         continue;
     }
 
-    header.addEventListener("click", () => {
-        if (header.disabled) {
+    const togglePanelFromHeader = () => {
+        if (isPanelHeaderDisabled(header)) {
             return;
         }
 
@@ -766,6 +835,17 @@ for (const panel of panels) {
             openPanel(panel);
             persistOpenPanels();
         }
+    };
+
+    header.addEventListener("click", togglePanelFromHeader);
+
+    header.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") {
+            return;
+        }
+
+        event.preventDefault();
+        togglePanelFromHeader();
     });
 }
 
@@ -805,6 +885,28 @@ for (const toggle of documentToggles) {
     });
 }
 
+if (disableAnimationsToggle) {
+    disableAnimationsToggle.addEventListener("change", () => {
+        setDisplayPreference(
+            disableAnimationsToggle,
+            "animations-disabled",
+            DISABLE_ANIMATIONS_STORAGE_KEY,
+            disableAnimationsToggle.checked,
+        );
+    });
+}
+
+if (simpleGraphicsToggle) {
+    simpleGraphicsToggle.addEventListener("change", () => {
+        setDisplayPreference(
+            simpleGraphicsToggle,
+            "simple-graphics",
+            SIMPLE_GRAPHICS_STORAGE_KEY,
+            simpleGraphicsToggle.checked,
+        );
+    });
+}
+
 if (searchInput) {
     searchInput.addEventListener("input", syncSearchResults);
 }
@@ -813,6 +915,7 @@ if (searchCommentsToggle) {
     searchCommentsToggle.addEventListener("change", syncSearchResults);
 }
 
+restoreDisplayPreferences();
 restoreCollections();
 restoreActiveDocuments();
 syncDocumentVisibility({ persist: false, animate: false });

@@ -52,6 +52,8 @@ body.menu-closing .menu-backdrop {
     top: 0;
     left: 0;
     z-index: 25;
+    display: flex;
+    flex-direction: column;
     width: var(--collection-menu-width);
     height: 100vh;
     padding: 76px 20px 24px;
@@ -73,8 +75,13 @@ body.menu-closing .menu-backdrop {
 }
 
 .collection-list {
+    flex: 1 1 auto;
     display: grid;
     gap: 12px;
+    align-content: start;
+    grid-auto-rows: max-content;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .collection-option {
@@ -91,6 +98,74 @@ body.menu-closing .menu-backdrop {
 .collection-option input {
     width: 18px;
     height: 18px;
+}
+
+.display-settings {
+    display: grid;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 20px;
+}
+
+.display-setting-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 14px;
+    border: 1px solid #e3e3e3;
+    border-radius: 10px;
+    background: #fafafa;
+}
+
+.display-setting-checkbox {
+    width: 18px;
+    height: 18px;
+}
+
+.display-setting-button {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    aspect-ratio: 1;
+    width: 34px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 10px;
+    color: #222222;
+    font: 13px Arial, sans-serif;
+    line-height: 1.2;
+    text-transform: none;
+    cursor: pointer;
+    transition:
+        border-color 160ms ease,
+        color 160ms ease,
+        filter 160ms ease,
+        box-shadow 160ms ease,
+        transform 160ms ease;
+}
+
+.display-setting-button:hover {
+    filter: brightness(1.03);
+    transform: translateY(-1px);
+}
+
+.display-setting-button.active {
+    border-color: #111111;
+    color: #111111;
+    transform: translateY(1px);
+    box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.24),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.display-setting-button.active::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: #111111;
 }
 
 .menu-backdrop {
@@ -116,6 +191,7 @@ body.menu-closing .menu-backdrop {
     padding: 24px;
     background: white;
     border: 1px solid #ddd;
+    border-radius: 18px;
     transition: transform 300ms ease;
 }
 
@@ -302,10 +378,6 @@ body.menu-closing .menu-backdrop {
     border-color: #120f0f;
 }
 
-.panel-header:disabled {
-    cursor: default;
-}
-
 /* .panel.open > .panel-header {
     margin: 0;
     border: 1px solid #d8d8d8;
@@ -323,12 +395,8 @@ body.menu-closing .menu-backdrop {
     margin-top: 2px;
 }
 
-.panel.panel-has-comments > .panel-header {
+.panel.panel-has-visible-comments > .panel-header {
     border-left: 1px solid #d7a84a;
-}
-
-.panel.panel-has-comments.panel.comment-disabled > .panel-header {
-    border-left-color: #d7a84a;
 }
 
 .panel-header {
@@ -351,6 +419,15 @@ body.menu-closing .menu-backdrop {
     transition:
         transform 180ms ease,
         border-color 180ms ease;
+}
+
+.panel-header[role="button"]:focus-visible {
+    outline: 2px solid rgba(56, 121, 199, 0.55);
+    outline-offset: 2px;
+}
+
+.panel-header[aria-disabled="true"] {
+    cursor: text;
 }
 
 .panel-header.paper {
@@ -395,6 +472,8 @@ body.menu-closing .menu-backdrop {
     transition: transform 220ms ease;
     position: relative;
     z-index: 1;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 .panel.open > .panel-collapse > .panel-body {
@@ -424,6 +503,8 @@ body.menu-closing .menu-backdrop {
         border-top-color 220ms ease,
         opacity 220ms ease,
         transform 220ms ease;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 .comment-item.comment-spaced {
@@ -450,25 +531,147 @@ body.menu-closing .menu-backdrop {
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: #666666;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 .comment-text {
     display: inline;
     margin: 0;
     white-space: pre-wrap;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
+
 .search-underline {
-    padding: 0 0.04em 0.12em;
-    border-radius: 0.18em;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-    background-image:
-        linear-gradient(180deg, transparent 62%, rgba(255, 236, 159, 0.34) 62%),
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M1 5.5 C4 2 7 7 10 5.5 S16 2 19 5.5 S22 7 23 5.5' fill='none' stroke='%23f0c44e' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
-    background-repeat: no-repeat, repeat-x;
-    background-size: 100% 100%, 24px 8px;
-    background-position: 0 0, left calc(100% - 1px);
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--squiggle-color, #384EBA);
+    text-decoration-thickness: 2px;
+}
+
+/* Animations Disabled */
+body.animations-disabled,
+body.animations-disabled *,
+body.animations-disabled *::before,
+body.animations-disabled *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+}
+
+body.animations-disabled .document-panel,
+body.animations-disabled .panel-collapse,
+body.animations-disabled .panel-body,
+body.animations-disabled .comment-item {
+    will-change: auto;
+}
+
+/* Simple Graphics */
+body.simple-graphics {
+    --simple-page-bg: #f4f4f4;
+    --simple-text: #111111;
+    --simple-muted-text: #666666;
+    --simple-surface-bg: #ffffff;
+    --simple-surface-border: #cfcfcf;
+    --simple-sidebar-bg: #ffffff;
+    --simple-sidebar-border: #d8d8d8;
+    --simple-button-bg: #ffffff;
+    --simple-button-active-bg: #e9e9e9;
+    --simple-button-border: #bdbdbd;
+    --simple-document-bg: #ffffff;
+    --simple-document-header-bg: #f7f7f7;
+    --simple-line-bg: #ffffff;
+    --simple-line-comment-border: #c5922f;
+    --simple-comment-bg: #f6f6f6;
+    --simple-comment-border: #d6d6d6;
+    --simple-search-bg: #ffffff;
+    background: var(--simple-page-bg);
+    color: var(--simple-text);
+}
+
+body.simple-graphics .paper,
+body.simple-graphics .paper::before,
+body.simple-graphics .paper::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    background-image: none !important;
+}
+
+body.simple-graphics .container {
+    background: var(--simple-surface-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .collection-menu {
+    background: var(--simple-sidebar-bg);
+    border-right: 1px solid var(--simple-sidebar-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .menu-toggle,
+body.simple-graphics .collection-option,
+body.simple-graphics .display-setting-option,
+body.simple-graphics .empty-documents-message {
+    background: var(--simple-surface-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .search-input {
+    background: var(--simple-search-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .document-toggle,
+body.simple-graphics .display-setting-button {
+    background: var(--simple-button-bg);
+    border: 1px solid var(--simple-button-border);
+    box-shadow: none;
+    color: var(--simple-text);
+}
+
+body.simple-graphics .document-toggle.active,
+body.simple-graphics .display-setting-button.active {
+    background: var(--simple-button-active-bg);
+    border-color: var(--simple-text);
+    box-shadow: none;
+}
+
+body.simple-graphics .document-panel {
+    background: var(--simple-document-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .document-header {
+    background: var(--simple-document-header-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .panel-header {
+    background: var(--simple-line-bg);
+    border: 1px solid var(--simple-surface-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .panel.panel-has-visible-comments > .panel-header {
+    border-left: 1px solid var(--simple-line-comment-border);
+}
+
+body.simple-graphics .panel-body {
+    background: var(--simple-comment-bg);
+    border: 1px solid var(--simple-comment-border);
+    box-shadow: none;
+}
+
+body.simple-graphics .comment-meta {
+    color: var(--simple-muted-text);
 }
 
 @media (max-width: 640px) {

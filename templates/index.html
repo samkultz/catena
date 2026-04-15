@@ -39,6 +39,27 @@
         </label>
       {% endfor %}
     </div>
+
+    <div class="display-settings" aria-label="Display settings">
+      <label class="display-setting-option">
+        <span>Disable animations</span>
+        <input
+          id="disable-animations-toggle"
+          class="display-setting-checkbox"
+          type="checkbox"
+          aria-label="Disable animations"
+        >
+      </label>
+      <label class="display-setting-option">
+        <span>Simple graphics</span>
+        <input
+          id="simple-graphics-toggle"
+          class="display-setting-checkbox"
+          type="checkbox"
+          aria-label="Simple graphics"
+        >
+      </label>
+    </div>
   </aside>
 
   <div id="menu-backdrop" class="menu-backdrop" hidden></div>
@@ -99,19 +120,23 @@
           <div class="document-lines">
             {% for line in document.lines %}
               <div
-                class="panel{% if line.comments %} panel-has-comments{% else %} panel-empty{% endif %}"
+                class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
                 data-panel-id="{{ document.slug }}:{{ line.line_number }}"
                 style="margin-left: {{ line.indent * 20 }}px;"
               >
-                <button
+                <div
                   class="panel-header paper"
-                  type="button"
-                  aria-expanded="false"
-                  {% if not line.comments %}disabled{% endif %}
+                  {% if line.comments %}
+                    role="button"
+                    tabindex="0"
+                    aria-expanded="false"
+                  {% else %}
+                    aria-disabled="true"
+                  {% endif %}
                   data-search-text="{{ line.search_text }}"
                 >
                   {{ line.text }}
-                </button>
+                </div>
 
                 {% if line.comments %}
                   <div class="panel-collapse">
