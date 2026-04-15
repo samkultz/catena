@@ -6,9 +6,9 @@ def render_markdown(request):
     # Load Markdown files
     with open('homepage/other/ci_ipb_info.md', 'r', encoding='utf-8') as f:
         lines = f.readlines()
-    with open('homepage/other/ci_ipb.md', 'r', encoding='utf-8') as f:
+    with open('homepage/other/base_files/ci_ipb.md', 'r', encoding='utf-8') as f:
         ci_ipb_styled = f.readlines()
-    with open('ci_catena/static/comments.json', 'r', encoding='utf-8') as f:
+    with open('ci_catena/static/base_files/comments.ci_ipb.json', 'r', encoding='utf-8') as f:
         comments_data = json.load(f)
 
     # Extract indentation levels from ci_ipb_styled

@@ -3,7 +3,7 @@ import json
 
 app = Flask(__name__)
 
-with open("comments.json", "r", encoding="utf-8") as f:
+with open("base_files/comments.ci_ipb.json", "r", encoding="utf-8") as f:
     raw_comments = json.load(f)
 
 comments = {}
@@ -43,7 +43,7 @@ def parse_lines(path):
 
 @app.route("/")
 def home():
-    lines = parse_lines("ci_ipb.md")
+    lines = parse_lines("base_files/ci_ipb.md")
     return render_template("index.html", lines=lines, collections=collections)
 
 if __name__ == "__main__":
