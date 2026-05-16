@@ -309,8 +309,9 @@ body.menu-closing .menu-backdrop {
     -webkit-user-select: none;
 }
 
-.document-toggle[draggable="true"] {
+.document-toggle {
     cursor: grab;
+    touch-action: none;
 }
 
 .document-toggle-list.document-toggle-list-dragging,
@@ -319,8 +320,17 @@ body.menu-closing .menu-backdrop {
 }
 
 .document-toggle.document-toggle-dragging {
-    opacity: 0.54;
+    opacity: 0;
     transform: scale(0.96);
+}
+
+.document-toggle.document-toggle-reordering {
+    transition:
+        transform var(--document-reorder-duration, 280ms) cubic-bezier(0.2, 1.1, 0.36, 1),
+        border-color 160ms ease,
+        color 160ms ease,
+        filter 160ms ease,
+        box-shadow 160ms ease;
 }
 
 .document-toggle:hover {
@@ -334,6 +344,19 @@ body.menu-closing .menu-backdrop {
     color: var(--text);
     transform: translateY(1px);
     box-shadow: none;
+}
+
+.document-toggle-drag-clone {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1000;
+    margin: 0;
+    opacity: 0.96;
+    pointer-events: none;
+    cursor: grabbing;
+    transition: none;
+    will-change: transform;
 }
 
 .empty-documents-message {
@@ -361,6 +384,7 @@ body.menu-closing .menu-backdrop {
 }
 
 .document-panel {
+    position: relative;
     flex-grow: 0;
     flex-shrink: 1;
     flex-basis: 0;
@@ -379,6 +403,21 @@ body.menu-closing .menu-backdrop {
         transform 420ms cubic-bezier(0.2, 1.28, 0.36, 1),
         filter 220ms ease;
     will-change: flex-grow, max-width, opacity, transform;
+}
+
+.document-panel.document-panel-reordering {
+    transition:
+        transform var(--document-reorder-duration, 280ms) cubic-bezier(0.2, 1.1, 0.36, 1),
+        filter 180ms ease,
+        box-shadow 180ms ease;
+}
+
+.document-panel.document-panel-floating {
+    z-index: 8;
+    filter: brightness(1.08);
+    box-shadow:
+        0 22px 48px rgba(0, 0, 0, 0.42),
+        0 6px 16px rgba(0, 0, 0, 0.34);
 }
 
 .document-panel.document-active {
@@ -652,4 +691,12 @@ body.animations-disabled .comment-item {
         margin: 0 0 8px;
         padding: 10px 12px;
     }
+}
+
+.document-panel.document-panel-floating {
+    z-index: 8;
+    filter: brightness(1.08);
+    box-shadow:
+        0 22px 48px rgba(0, 0, 0, 0.42),
+        0 6px 16px rgba(0, 0, 0, 0.34);
 }

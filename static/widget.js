@@ -25,10 +25,20 @@ const NIGHT_MODE_STORAGE_KEY = "catena:night-mode";
 const MENU_OPEN_MS = 300;
 const MENU_CLOSE_MS = 400;
 const DOCUMENT_PANEL_ANIMATION_MS = 420;
+const DOCUMENT_REORDER_ANIMATION_MS = 1500;
+const DOCUMENT_PANEL_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
+const DOCUMENT_TOGGLE_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
+const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
 const headerHighlightTargets = document.querySelectorAll(".panel-header");
 const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
+let documentToggleDragState = null;
 let suppressDocumentToggleClick = false;
+
+document.documentElement.style.setProperty(
+    "--document-reorder-duration",
+    `${DOCUMENT_REORDER_ANIMATION_MS}ms`,
+);
 
 function readStorage(key, fallback) {
     try {
@@ -158,10 +168,112 @@ function persistDocumentOrder() {
     writeStorage(DOCUMENT_ORDER_STORAGE_KEY, getDocumentOrder());
 }
 
-function syncDocumentPanelOrder() {
+function getDocumentToggleRects() {
+    return new Map(
+        getDocumentTogglesInDomOrder().map((toggle) => [
+            toggle,
+            toggle.getBoundingClientRect(),
+        ]),
+    );
+}
+
+function animateDocumentToggleReorder(previousRects) {
+    if (isAnimationsDisabled()) {
+        return;
+    }
+
+    for (const toggle of getDocumentTogglesInDomOrder()) {
+        const previousRect = previousRects.get(toggle);
+
+        if (!previousRect) {
+            continue;
+        }
+
+        const nextRect = toggle.getBoundingClientRect();
+        const deltaX = previousRect.left - nextRect.left;
+        const deltaY = previousRect.top - nextRect.top;
+
+        if (!deltaX && !deltaY) {
+            continue;
+        }
+
+        if (toggle._reorderTimer) {
+            window.clearTimeout(toggle._reorderTimer);
+        }
+
+        toggle.classList.add("document-toggle-reordering");
+        toggle.style.transition = "none";
+        toggle.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+        void toggle.offsetHeight;
+        toggle.style.transition = "";
+        toggle.style.transform = "";
+
+        toggle._reorderTimer = window.setTimeout(() => {
+            toggle.classList.remove("document-toggle-reordering");
+            toggle._reorderTimer = null;
+        }, DOCUMENT_TOGGLE_REORDER_MS);
+    }
+}
+
+function getVisibleDocumentPanelsForReorder() {
+    return Array.from(documentPanels).filter(
+        (documentPanel) => !documentPanel.hidden && documentPanel.classList.contains("document-active"),
+    );
+}
+
+function getDocumentPanelRects() {
+    return new Map(
+        getVisibleDocumentPanelsForReorder().map((documentPanel) => [
+            documentPanel,
+            documentPanel.getBoundingClientRect(),
+        ]),
+    );
+}
+
+function animateDocumentPanelReorder(previousRects) {
+    if (isAnimationsDisabled()) {
+        return;
+    }
+
+    for (const documentPanel of getVisibleDocumentPanelsForReorder()) {
+        const previousRect = previousRects.get(documentPanel);
+
+        if (!previousRect) {
+            continue;
+        }
+
+        const nextRect = documentPanel.getBoundingClientRect();
+        const deltaX = previousRect.left - nextRect.left;
+        const deltaY = previousRect.top - nextRect.top;
+
+        if (!deltaX && !deltaY) {
+            continue;
+        }
+
+        if (documentPanel._reorderTimer) {
+            window.clearTimeout(documentPanel._reorderTimer);
+        }
+
+        documentPanel.classList.add("document-panel-reordering");
+        documentPanel.style.transition = "none";
+        documentPanel.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+        void documentPanel.offsetHeight;
+        documentPanel.style.transition = "";
+        documentPanel.style.transform = "";
+
+        documentPanel._reorderTimer = window.setTimeout(() => {
+            documentPanel.classList.remove("document-panel-reordering");
+            documentPanel._reorderTimer = null;
+        }, DOCUMENT_PANEL_REORDER_MS);
+    }
+}
+
+function syncDocumentPanelOrder({ animate = false } = {}) {
     if (!documentGrid) {
         return;
     }
+
+    const previousRects = animate ? getDocumentPanelRects() : null;
 
     for (const documentId of getDocumentOrder()) {
         const documentPanel = getDocumentPanelById(documentId);
@@ -169,6 +281,10 @@ function syncDocumentPanelOrder() {
         if (documentPanel) {
             documentGrid.appendChild(documentPanel);
         }
+    }
+
+    if (previousRects) {
+        animateDocumentPanelReorder(previousRects);
     }
 }
 
@@ -269,34 +385,275 @@ function updateDocumentGridColumns() {
     );
 }
 
+function getNextDocumentToggleReference(toggle) {
+    let sibling = toggle?.nextElementSibling ?? null;
+
+    while (
+        sibling &&
+        (!sibling.classList.contains("document-toggle") || sibling === draggedDocumentToggle)
+    ) {
+        sibling = sibling.nextElementSibling;
+    }
+
+    return sibling;
+}
+
+function getCurrentDraggedDocumentToggleReference() {
+    let sibling = draggedDocumentToggle?.nextElementSibling ?? null;
+
+    while (sibling && !sibling.classList.contains("document-toggle")) {
+        sibling = sibling.nextElementSibling;
+    }
+
+    return sibling;
+}
+
+function getDocumentToggleRows(placementItems) {
+    const rows = [];
+
+    for (const item of placementItems) {
+        let row = rows.find(
+            (existingRow) =>
+                Math.abs(existingRow.centerY - item.centerY) <=
+                Math.max(8, item.rect.height / 2),
+        );
+
+        if (!row) {
+            row = {
+                top: item.rect.top,
+                bottom: item.rect.bottom,
+                centerY: item.centerY,
+                items: [],
+            };
+            rows.push(row);
+        }
+
+        row.items.push(item);
+        row.top = Math.min(row.top, item.rect.top);
+        row.bottom = Math.max(row.bottom, item.rect.bottom);
+        row.centerY = (row.top + row.bottom) / 2;
+    }
+
+    return rows.sort((firstRow, secondRow) => firstRow.top - secondRow.top);
+}
+
+function getDocumentToggleInsertionReference(event) {
+    const placementItems = getDocumentTogglesInDomOrder()
+        .filter((toggle) => toggle !== draggedDocumentToggle)
+        .map((toggle) => {
+            const rect = toggle.getBoundingClientRect();
+
+            return {
+                toggle,
+                rect,
+                centerY: rect.top + rect.height / 2,
+            };
+        })
+        .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+
+    if (placementItems.length === 0) {
+        return null;
+    }
+
+    const rows = getDocumentToggleRows(placementItems);
+    const selectedRow =
+        rows.find((row) => event.clientY >= row.top - 8 && event.clientY <= row.bottom + 8) ??
+        rows.reduce((closest, row) => {
+            const offset = Math.abs(event.clientY - row.centerY);
+
+            if (!closest || offset < closest.offset) {
+                return { row, offset };
+            }
+
+            return closest;
+        }, null)?.row;
+
+    if (!selectedRow) {
+        return null;
+    }
+
+    const rowItems = [...selectedRow.items].sort(
+        (firstItem, secondItem) => firstItem.rect.left - secondItem.rect.left,
+    );
+
+    for (const item of rowItems) {
+        if (event.clientX < item.rect.left + item.rect.width / 2) {
+            return item.toggle;
+        }
+    }
+
+    return getNextDocumentToggleReference(rowItems[rowItems.length - 1]?.toggle);
+}
+
 function moveDraggedDocumentToggle(event) {
     if (!documentToggleList || !draggedDocumentToggle) {
         return;
     }
 
-    const targetToggle = event.target.closest(".document-toggle");
+    const referenceToggle = getDocumentToggleInsertionReference(event);
 
-    if (!targetToggle || targetToggle === draggedDocumentToggle) {
-        if (!targetToggle && documentToggleList.contains(event.target)) {
-            documentToggleList.appendChild(draggedDocumentToggle);
-            syncDocumentPanelOrder();
-            updateDocumentGridColumns();
-        }
-
+    if (
+        referenceToggle === draggedDocumentToggle ||
+        referenceToggle === getCurrentDraggedDocumentToggleReference()
+    ) {
         return;
     }
 
-    const targetRect = targetToggle.getBoundingClientRect();
-    const shouldInsertAfter = event.clientX > targetRect.left + targetRect.width / 2;
-    const referenceToggle = shouldInsertAfter ? targetToggle.nextSibling : targetToggle;
-
-    if (referenceToggle === draggedDocumentToggle || referenceToggle === draggedDocumentToggle.nextSibling) {
-        return;
-    }
+    const previousOrder = getDocumentOrder().join("\u001F");
+    const previousToggleRects = getDocumentToggleRects();
 
     documentToggleList.insertBefore(draggedDocumentToggle, referenceToggle);
-    syncDocumentPanelOrder();
+
+    if (getDocumentOrder().join("\u001F") === previousOrder) {
+        return;
+    }
+
+    animateDocumentToggleReorder(previousToggleRects);
+    syncDocumentPanelOrder({ animate: true });
     updateDocumentGridColumns();
+}
+
+function updateDocumentToggleDragClone(event) {
+    if (!documentToggleDragState?.clone) {
+        return;
+    }
+
+    documentToggleDragState.clone.style.transform = `translate3d(${
+        event.clientX - documentToggleDragState.offsetX
+    }px, ${event.clientY - documentToggleDragState.offsetY}px, 0)`;
+}
+
+function beginDocumentToggleDrag(event) {
+    if (!documentToggleDragState || documentToggleDragState.isDragging) {
+        return;
+    }
+
+    const { toggle } = documentToggleDragState;
+    const toggleRect = toggle.getBoundingClientRect();
+    const clone = toggle.cloneNode(true);
+
+    clone.removeAttribute("id");
+    clone.setAttribute("aria-hidden", "true");
+    clone.classList.add("document-toggle-drag-clone");
+    clone.style.width = `${toggleRect.width}px`;
+    clone.style.height = `${toggleRect.height}px`;
+    document.body.appendChild(clone);
+
+    documentToggleDragState = {
+        ...documentToggleDragState,
+        clone,
+        isDragging: true,
+        offsetX: event.clientX - toggleRect.left,
+        offsetY: event.clientY - toggleRect.top,
+    };
+
+    draggedDocumentToggle = toggle;
+    suppressDocumentToggleClick = true;
+    toggle.classList.add("document-toggle-dragging");
+    getDocumentPanelById(toggle.dataset.documentToggle)?.classList.add("document-panel-floating");
+    documentToggleList?.classList.add("document-toggle-list-dragging");
+    updateDocumentToggleDragClone(event);
+}
+
+function clearDocumentTogglePointerListeners() {
+    window.removeEventListener("pointermove", handleDocumentTogglePointerMove);
+    window.removeEventListener("pointerup", handleDocumentTogglePointerEnd);
+    window.removeEventListener("pointercancel", handleDocumentTogglePointerEnd);
+    window.removeEventListener("blur", cancelDocumentTogglePointerDrag);
+}
+
+function finishDocumentTogglePointerDrag(event) {
+    if (!documentToggleDragState) {
+        return;
+    }
+
+    const { toggle, clone, isDragging, pointerId } = documentToggleDragState;
+
+    if (isDragging && event) {
+        moveDraggedDocumentToggle(event);
+    }
+
+    clone?.remove();
+    if (typeof toggle.releasePointerCapture === "function" && toggle.hasPointerCapture?.(pointerId)) {
+        toggle.releasePointerCapture(pointerId);
+    }
+
+    toggle.classList.remove("document-toggle-dragging");
+    getDocumentPanelById(toggle.dataset.documentToggle)?.classList.remove("document-panel-floating");
+    documentToggleList?.classList.remove("document-toggle-list-dragging");
+
+    if (isDragging) {
+        persistDocumentOrder();
+    }
+
+    draggedDocumentToggle = null;
+    documentToggleDragState = null;
+    clearDocumentTogglePointerListeners();
+
+    if (isDragging) {
+        window.setTimeout(() => {
+            suppressDocumentToggleClick = false;
+        }, 0);
+    }
+}
+
+function handleDocumentTogglePointerMove(event) {
+    if (!documentToggleDragState || event.pointerId !== documentToggleDragState.pointerId) {
+        return;
+    }
+
+    if (!documentToggleDragState.isDragging) {
+        const deltaX = event.clientX - documentToggleDragState.startX;
+        const deltaY = event.clientY - documentToggleDragState.startY;
+
+        if (Math.hypot(deltaX, deltaY) < DOCUMENT_TOGGLE_DRAG_THRESHOLD) {
+            return;
+        }
+
+        beginDocumentToggleDrag(event);
+    }
+
+    event.preventDefault();
+    updateDocumentToggleDragClone(event);
+    moveDraggedDocumentToggle(event);
+}
+
+function handleDocumentTogglePointerEnd(event) {
+    if (!documentToggleDragState || event.pointerId !== documentToggleDragState.pointerId) {
+        return;
+    }
+
+    finishDocumentTogglePointerDrag(event);
+}
+
+function cancelDocumentTogglePointerDrag() {
+    finishDocumentTogglePointerDrag(null);
+}
+
+function prepareDocumentTogglePointerDrag(event, toggle) {
+    if (!documentToggleList || event.button !== 0 || documentToggleDragState) {
+        return;
+    }
+
+    documentToggleDragState = {
+        toggle,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        isDragging: false,
+        clone: null,
+        offsetX: 0,
+        offsetY: 0,
+    };
+
+    if (typeof toggle.setPointerCapture === "function") {
+        toggle.setPointerCapture(event.pointerId);
+    }
+
+    window.addEventListener("pointermove", handleDocumentTogglePointerMove, { passive: false });
+    window.addEventListener("pointerup", handleDocumentTogglePointerEnd);
+    window.addEventListener("pointercancel", handleDocumentTogglePointerEnd);
+    window.addEventListener("blur", cancelDocumentTogglePointerDrag);
 }
 
 function showDocumentPanel(documentPanel, { animate = true } = {}) {
@@ -1088,52 +1445,11 @@ for (const toggle of collectionToggles) {
     toggle.addEventListener("change", syncCollectionVisibility);
 }
 
-if (documentToggleList) {
-    documentToggleList.addEventListener("dragover", (event) => {
-        if (!draggedDocumentToggle) {
-            return;
-        }
-
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        moveDraggedDocumentToggle(event);
-    });
-
-    documentToggleList.addEventListener("drop", (event) => {
-        if (!draggedDocumentToggle) {
-            return;
-        }
-
-        event.preventDefault();
-        moveDraggedDocumentToggle(event);
-        persistDocumentOrder();
-    });
-}
-
 for (const toggle of documentToggles) {
-    toggle.draggable = true;
+    toggle.draggable = false;
 
-    toggle.addEventListener("dragstart", (event) => {
-        draggedDocumentToggle = toggle;
-        suppressDocumentToggleClick = true;
-        toggle.classList.add("document-toggle-dragging");
-        documentToggleList?.classList.add("document-toggle-list-dragging");
-
-        if (event.dataTransfer) {
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", toggle.dataset.documentToggle || "");
-        }
-    });
-
-    toggle.addEventListener("dragend", () => {
-        toggle.classList.remove("document-toggle-dragging");
-        documentToggleList?.classList.remove("document-toggle-list-dragging");
-        draggedDocumentToggle = null;
-        persistDocumentOrder();
-
-        window.setTimeout(() => {
-            suppressDocumentToggleClick = false;
-        }, 0);
+    toggle.addEventListener("pointerdown", (event) => {
+        prepareDocumentTogglePointerDrag(event, toggle);
     });
 
     toggle.addEventListener("click", (event) => {
