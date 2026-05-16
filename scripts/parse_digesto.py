@@ -24,8 +24,15 @@ for item in digesto_json:
         
         ementa_docInfo = ementa_docInfo.split('-')
         ementa_docNum = ementa_docInfo[0].strip()
-        ementa_docTitule = ementa_docInfo[1].strip()
-        if writing: md_path.write(f'{ementa_reuniaoInfo} - {ementa_docNum}: **{ementa_docTitule}**\\n{resolucao}\n')
+        ementa_docTitle = ementa_docInfo[1].strip()
+        doc_info = {
+            'reuniao': ementa_reuniao,
+            'ano': ano,
+            'docNum': ementa_docNum,
+            'docTitle': ementa_docTitle
+        }
+        if writing: md_path.write(json.dumps(doc_info, ensure_ascii=False) + '\n')
+        if writing: md_path.write(f'{ementa_reuniaoInfo} - {ementa_docNum}: **{ementa_docTitle}**\\n{resolucao}\n')
     # outro formato, uma linha
     else:
         if writing: md_path.write(f'**{ementa}**\\n{resolucao}\n')

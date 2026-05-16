@@ -77,6 +77,18 @@ def normalize_markdown_line(line):
     return line.replace("\\p", "\n").replace("\\n", "\n").replace("\\t", "\t")
 
 
+def parse_line_metadata(line):
+    try:
+        metadata = json.loads(line.strip())
+    except json.JSONDecodeError:
+        return None
+
+    if not isinstance(metadata, dict):
+        return None
+
+    return metadata
+
+
 def load_comments(module_dir, document_stem):
     path = module_dir / f"comments.{document_stem}.json"
 
@@ -105,6 +117,7 @@ def load_comments(module_dir, document_stem):
 
 def parse_lines(raw_lines, comments, metadata_line_index=None):
     items = []
+    pending_line_metadata = None
 
     for n, raw_line in enumerate(raw_lines, start=1):
         if metadata_line_index is not None and n == metadata_line_index + 1:
@@ -115,17 +128,27 @@ def parse_lines(raw_lines, comments, metadata_line_index=None):
         if not line.strip():
             continue
 
+        line_metadata = parse_line_metadata(line)
+
+        if line_metadata is not None:
+            pending_line_metadata = line_metadata
+            continue
+
         expanded = normalize_markdown_line(line).expandtabs(4)
         leading_spaces = len(expanded) - len(expanded.lstrip(" "))
         indent = leading_spaces // 4
+        collection = pending_line_metadata.get("reuniao") if pending_line_metadata else None
 
         items.append({
             "line_number": n,
             "text": expanded.strip(),
             "search_text": expanded.strip().lower(),
             "indent": indent,
+            "metadata": pending_line_metadata or {},
+            "collection": collection,
             "comments": comments.get(n, []),
         })
+        pending_line_metadata = None
 
     return items
 
@@ -138,6 +161,14 @@ def load_module(module_dir):
         raw_lines, metadata, metadata_line_index = read_markdown_with_metadata(path)
         raw_comments, comments = load_comments(module_dir, path.stem)
 
+        lines = parse_lines(raw_lines, comments, metadata_line_index)
+
+        for line in lines:
+            collection = line.get("collection")
+
+            if collection and collection not in collection_names:
+                collection_names.append(collection)
+
         for item in raw_comments:
             collection = item.get("collection", "Uncategorized")
 
@@ -147,7 +178,7 @@ def load_module(module_dir):
         documents.append({
             "slug": path.stem,
             "name": metadata_name(metadata, path.stem),
-            "lines": parse_lines(raw_lines, comments, metadata_line_index),
+            "lines": lines,
         })
 
     return documents, collection_names

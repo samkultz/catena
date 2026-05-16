@@ -33,6 +33,8 @@ const DOCUMENT_PANEL_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
 const SEARCH_PANEL_BATCH_SIZE = 60;
+const SEARCH_EXCERPT_WORD_LIMIT = 50;
+const SEARCH_EXCERPT_MATCH_WORD_POSITION = 24;
 const headerHighlightTargets = document.querySelectorAll(".panel-header");
 const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
@@ -390,7 +392,7 @@ function isDocumentActive(documentPanel) {
 }
 
 function isPanelInActiveDocument(panel) {
-    return isDocumentActive(panel.closest(".document-panel"));
+    return isDocumentActive(panel.closest(".document-panel")) && panel.dataset.collectionVisible !== "false";
 }
 
 function persistActiveDocuments() {
@@ -856,43 +858,86 @@ function hasSelectionWithin(element) {
     );
 }
 
-function applyHighlight(element, query) {
-    const originalText = element.dataset.originalText ?? element.textContent ?? "";
-    const originalHtml = element.dataset.originalHtml ?? element.innerHTML ?? "";
+function renderInlineMarkdownToElement(element, text) {
+    const fragment = document.createDocumentFragment();
+    const regex = /(\*\*|__|~~)(.+?)\1/gs;
+    const tagNames = {
+        "**": "strong",
+        "__": "em",
+        "~~": "s",
+    };
+    let lastIndex = 0;
 
-    if (!("originalText" in element.dataset)) {
-        element.dataset.originalText = originalText;
+    for (const match of text.matchAll(regex)) {
+        const matchIndex = match.index ?? 0;
+        const marker = match[1];
+        const tag = document.createElement(tagNames[marker]);
+
+        fragment.append(document.createTextNode(text.slice(lastIndex, matchIndex)));
+        tag.textContent = match[2];
+        fragment.append(tag);
+        lastIndex = matchIndex + match[0].length;
     }
 
-    if (!("originalHtml" in element.dataset)) {
-        element.dataset.originalHtml = originalHtml;
+    fragment.append(document.createTextNode(text.slice(lastIndex)));
+    element.replaceChildren(fragment);
+}
+
+function highlightTextNodes(element, query) {
+    const regex = new RegExp(escapeRegExp(query), "gi");
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+
+    while (walker.nextNode()) {
+        textNodes.push(walker.currentNode);
+    }
+
+    for (const textNode of textNodes) {
+        const text = textNode.nodeValue ?? "";
+
+        if (!regex.test(text)) {
+            regex.lastIndex = 0;
+            continue;
+        }
+
+        regex.lastIndex = 0;
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+
+        for (const match of text.matchAll(regex)) {
+            const matchIndex = match.index ?? 0;
+            const matchText = match[0];
+
+            fragment.append(document.createTextNode(text.slice(lastIndex, matchIndex)));
+
+            const highlight = document.createElement("span");
+            highlight.className = "search-underline";
+            highlight.textContent = matchText;
+            fragment.append(highlight);
+
+            lastIndex = matchIndex + matchText.length;
+        }
+
+        fragment.append(document.createTextNode(text.slice(lastIndex)));
+        textNode.replaceWith(fragment);
+    }
+}
+
+function applyHighlight(element, query, { preserveCurrent = false } = {}) {
+    rememberOriginalContent(element);
+
+    if (!preserveCurrent) {
+        restoreOriginalContent(element);
     }
 
     if (!query) {
-        element.innerHTML = originalHtml;
+        restoreOriginalContent(element);
+        element.dataset.searchExcerpt = "false";
+        element.dataset.searchExpanded = "false";
         return;
     }
 
-    const regex = new RegExp(escapeRegExp(query), "gi");
-    const fragment = document.createDocumentFragment();
-    let lastIndex = 0;
-
-    for (const match of originalText.matchAll(regex)) {
-        const matchIndex = match.index ?? 0;
-        const matchText = match[0];
-
-        fragment.append(document.createTextNode(originalText.slice(lastIndex, matchIndex)));
-
-        const highlight = document.createElement("span");
-        highlight.className = "search-underline";
-        highlight.textContent = matchText;
-        fragment.append(highlight);
-
-        lastIndex = matchIndex + matchText.length;
-    }
-
-    fragment.append(document.createTextNode(originalText.slice(lastIndex)));
-    element.replaceChildren(fragment);
+    highlightTextNodes(element, query);
 }
 
 function applySearchHighlights(query, includeComments) {
@@ -903,6 +948,216 @@ function applySearchHighlights(query, includeComments) {
     for (const target of commentHighlightTargets) {
         applyHighlight(target, includeComments ? query : "");
     }
+}
+
+function getOriginalText(element) {
+    return element?.dataset.originalText ?? element?.textContent ?? "";
+}
+
+function getMarkdownText(element) {
+    return element?.dataset.markdownText ?? getOriginalText(element);
+}
+
+function rememberOriginalContent(element) {
+    if (!element) {
+        return;
+    }
+
+    if (!("originalText" in element.dataset)) {
+        element.dataset.originalText = element.textContent ?? "";
+    }
+
+    if (!("originalHtml" in element.dataset)) {
+        element.dataset.originalHtml = element.innerHTML ?? "";
+    }
+}
+
+function restoreOriginalContent(element) {
+    if (!element || !("originalHtml" in element.dataset)) {
+        return;
+    }
+
+    element.innerHTML = element.dataset.originalHtml;
+}
+
+function getWordsWithPositions(text) {
+    return Array.from(text.matchAll(/\S+/g), (match) => ({
+        text: match[0],
+        start: match.index ?? 0,
+        end: (match.index ?? 0) + match[0].length,
+    }));
+}
+
+function getMatchIndexes(text, query) {
+    const indexes = [];
+
+    if (!query) {
+        return indexes;
+    }
+
+    const normalizedText = text.toLocaleLowerCase();
+    let searchIndex = 0;
+
+    while (searchIndex < normalizedText.length) {
+        const matchIndex = normalizedText.indexOf(query, searchIndex);
+
+        if (matchIndex < 0) {
+            break;
+        }
+
+        indexes.push(matchIndex);
+        searchIndex = matchIndex + Math.max(query.length, 1);
+    }
+
+    return indexes;
+}
+
+function getSearchExcerpts(text, query, { afterIndex = 0 } = {}) {
+    const words = getWordsWithPositions(text);
+
+    if (!query || words.length <= SEARCH_EXCERPT_WORD_LIMIT) {
+        return [];
+    }
+
+    const seenExcerpts = new Set();
+
+    return getMatchIndexes(text, query)
+        .filter((matchIndex) => matchIndex >= afterIndex)
+        .map((matchIndex) => {
+            const matchWordIndex = words.findIndex(
+                (word) => matchIndex >= word.start && matchIndex < word.end,
+            );
+
+            if (matchWordIndex < 0) {
+                return null;
+            }
+
+            const maxStartIndex = Math.max(0, words.length - SEARCH_EXCERPT_WORD_LIMIT);
+            const startIndex = Math.max(
+                0,
+                Math.min(matchWordIndex - SEARCH_EXCERPT_MATCH_WORD_POSITION, maxStartIndex),
+            );
+            const endIndex = Math.min(words.length - 1, startIndex + SEARCH_EXCERPT_WORD_LIMIT - 1);
+
+            const excerpt = {
+                text: text.slice(words[startIndex].start, words[endIndex].end),
+                hasPrefix: startIndex > 0,
+                hasSuffix: endIndex < words.length - 1,
+            };
+
+            const key = `${excerpt.hasPrefix}:${excerpt.text}:${excerpt.hasSuffix}`;
+
+            if (seenExcerpts.has(key)) {
+                return null;
+            }
+
+            seenExcerpts.add(key);
+            return excerpt;
+        })
+        .filter(Boolean);
+}
+
+function getSearchResultHeader(text) {
+    const firstLineBreakIndex = text.indexOf("\n");
+
+    if (firstLineBreakIndex >= 0) {
+        return {
+            text: text.slice(0, firstLineBreakIndex).trim(),
+            endIndex: firstLineBreakIndex + 1,
+        };
+    }
+
+    const firstMarkerIndex = text.indexOf("**");
+
+    if (firstMarkerIndex < 0) {
+        return { text: text.trim(), endIndex: text.length };
+    }
+
+    const secondMarkerIndex = text.indexOf("**", firstMarkerIndex + 2);
+
+    if (secondMarkerIndex < 0) {
+        return { text: text.trim(), endIndex: text.length };
+    }
+
+    const endIndex = secondMarkerIndex + 2;
+
+    return {
+        text: text.slice(0, endIndex).trim(),
+        endIndex,
+    };
+}
+
+function animateHeaderHeight(header, updateContent) {
+    if (!header || document.body.classList.contains("animations-disabled")) {
+        updateContent();
+        return;
+    }
+
+    const startHeight = header.getBoundingClientRect().height;
+    header.style.overflow = "hidden";
+    header.style.maxHeight = `${startHeight}px`;
+
+    updateContent();
+
+    const endHeight = header.scrollHeight;
+    void header.offsetHeight;
+    header.style.transition = "max-height 320ms cubic-bezier(0.22, 1.18, 0.36, 1)";
+    header.style.maxHeight = `${endHeight}px`;
+
+    window.setTimeout(() => {
+        header.style.maxHeight = "";
+        header.style.overflow = "";
+        header.style.transition = "";
+    }, 340);
+}
+
+function renderSearchHeader(header, query, shouldUseExcerpt) {
+    rememberOriginalContent(header);
+    restoreOriginalContent(header);
+
+    if (!shouldUseExcerpt) {
+        header.dataset.searchExcerpt = "false";
+        applyHighlight(header, query);
+        return;
+    }
+
+    const originalText = getMarkdownText(header);
+    const headerLine = getSearchResultHeader(originalText);
+    const excerpts = getSearchExcerpts(originalText, query, { afterIndex: headerLine.endIndex });
+
+    if (excerpts.length === 0 && !headerLine.text) {
+        header.dataset.searchExcerpt = "false";
+        applyHighlight(header, query);
+        return;
+    }
+
+    header.dataset.searchExcerpt = "true";
+    header.dataset.searchExpanded = "false";
+    const excerptText = excerpts
+        .map((excerpt) => `${excerpt.hasPrefix ? "[...] " : ""}${excerpt.text}${excerpt.hasSuffix ? " [...]" : ""}`)
+        .join("\n");
+    const renderedText = [headerLine.text, excerptText].filter(Boolean).join("\n");
+
+    renderInlineMarkdownToElement(header, renderedText);
+    applyHighlight(header, query, { preserveCurrent: true });
+}
+
+function toggleSearchExcerpt(header, query) {
+    if (header?.dataset.searchExcerpt !== "true") {
+        return false;
+    }
+
+    if (header.dataset.searchExpanded === "true") {
+        animateHeaderHeight(header, () => renderSearchHeader(header, query, true));
+    } else {
+        header.dataset.searchExpanded = "true";
+        animateHeaderHeight(header, () => {
+            restoreOriginalContent(header);
+            applyHighlight(header, query);
+        });
+    }
+
+    return true;
 }
 
 function cancelQueuedSearchFrame() {
@@ -994,6 +1249,12 @@ function updatePanelHeight(panel) {
 
 function isCommentCollectionVisible(commentItem) {
     return commentItem.dataset.collectionVisible !== "false";
+}
+
+function isPanelCollectionVisible(panel, enabledCollections) {
+    const collection = panel.dataset.lineCollection;
+
+    return !collection || enabledCollections.has(collection);
 }
 
 function isCommentSearchVisible(commentItem) {
@@ -1332,7 +1593,7 @@ function syncSearchResults() {
             const headerMatches = getSearchableText(header).includes(query);
             let hasMatchingComment = false;
 
-            applyHighlight(header, query);
+            renderSearchHeader(header, query, headerMatches);
 
             if (commentItems.length > 0) {
                 freezePanelHeight(panel);
@@ -1404,6 +1665,17 @@ function syncCollectionVisibility({ persist = true } = {}) {
         const header = panel.querySelector(".panel-header");
         const commentItems = panel.querySelectorAll(".comment-item");
         const hasComment = commentItems.length > 0;
+        const isLineCollectionEnabled = isPanelCollectionVisible(panel, enabledCollections);
+
+        panel.dataset.collectionVisible = String(isLineCollectionEnabled);
+        panel.hidden = !isLineCollectionEnabled;
+
+        if (!isLineCollectionEnabled) {
+            if (panel.dataset.searchLockOpen === "true") {
+                clearSearchOpenState(panel);
+            }
+            continue;
+        }
 
         if (!hasComment || !header) {
             continue;
@@ -1568,11 +1840,25 @@ for (const panel of panels) {
     const header = panel.querySelector(".panel-header");
     const collapse = panel.querySelector(".panel-collapse");
 
-    if (!header || !collapse) {
+    if (!header) {
         continue;
     }
 
     const togglePanelFromHeader = () => {
+        if (hasSelectionWithin(header)) {
+            return;
+        }
+
+        const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+
+        if (query && toggleSearchExcerpt(header, query)) {
+            return;
+        }
+
+        if (!collapse) {
+            return;
+        }
+
         if (isPanelHeaderDisabled(header)) {
             return;
         }
@@ -1582,10 +1868,6 @@ for (const panel of panels) {
         }
 
         if (panel.dataset.hasVisibleComments === "false") {
-            return;
-        }
-
-        if (hasSelectionWithin(header)) {
             return;
         }
 

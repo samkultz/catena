@@ -541,6 +541,10 @@ body.menu-closing .menu-backdrop {
     cursor: text;
 }
 
+.panel-header[data-search-excerpt="true"] {
+    cursor: pointer;
+}
+
 .panel-header.paper {
     min-height: 0;
     margin: 8px 8px 0;

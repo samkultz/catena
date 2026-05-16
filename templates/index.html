@@ -182,6 +182,7 @@
                     data-module="{{ module.slug }}"
                     data-panel-id="{{ document_id }}:{{ line.line_number }}"
                     data-indent="{{ line.indent }}"
+                    {% if line.collection %}data-line-collection="{{ line.collection }}"{% endif %}
                     style="margin-left: {{ line.indent * 20 }}px;"
                   >
                     <div
@@ -194,6 +195,7 @@
                         aria-disabled="true"
                       {% endif %}
                       data-search-text="{{ line.search_text }}"
+                      data-markdown-text="{{ line.text }}"
                     >{{- line.text | inline_markdown -}}</div>
 
                     {% if line.comments %}
