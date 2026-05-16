@@ -31,20 +31,46 @@
 
   <aside id="collection-menu" class="collection-menu" aria-hidden="true">
     <div class="collection-menu-header">
+      <h2>Modules</h2>
+    </div>
+
+    <div class="module-list" aria-label="Modules" role="group">
+      {% for module in modules %}
+        <button
+          class="module-toggle paper{% if loop.first %} active{% endif %}"
+          type="button"
+          aria-pressed="{% if loop.first %}true{% else %}false{% endif %}"
+          data-module-toggle="{{ module.slug }}"
+        >
+          {{ module.name }}
+        </button>
+      {% endfor %}
+    </div>
+
+    <div class="collection-menu-header collection-menu-subheader">
       <h2>Collections</h2>
     </div>
 
     <div class="collection-list">
-      {% for collection in collections %}
-        <label class="collection-option">
-          <span>{{ collection }}</span>
-          <input
-            class="collection-toggle"
-            type="checkbox"
-            value="{{ collection }}"
-            checked
-          >
-        </label>
+      {% for module in modules %}
+        <div
+          class="module-collections{% if loop.first %} module-active{% endif %}"
+          data-module-collections="{{ module.slug }}"
+          {% if not loop.first %}hidden{% endif %}
+        >
+          {% for collection in module.collections %}
+            <label class="collection-option">
+              <span>{{ collection }}</span>
+              <input
+                class="collection-toggle"
+                type="checkbox"
+                value="{{ collection }}"
+                data-module="{{ module.slug }}"
+                checked
+              >
+            </label>
+          {% endfor %}
+        </div>
       {% endfor %}
     </div>
 
@@ -103,81 +129,104 @@
       </label>
     </div>
 
-    {% if documents %}
-      <div class="document-toggle-list" aria-label="Documentos" role="group">
-        {% for document in documents %}
-          <button
-            class="document-toggle paper{% if loop.first %} active{% endif %}"
-            type="button"
-            aria-pressed="{% if loop.first %}true{% else %}false{% endif %}"
-            data-document-toggle="{{ document.slug }}"
+    {% for module in modules %}
+      <section
+        class="module-window{% if loop.first %} module-active{% endif %}"
+        data-module-window="{{ module.slug }}"
+        {% if not loop.first %}hidden{% endif %}
+      >
+        {% if module.documents %}
+          <div
+            class="document-toggle-list"
+            aria-label="Documentos de {{ module.name }}"
+            role="group"
+            data-module="{{ module.slug }}"
           >
-            {{ document.name }}
-          </button>
-        {% endfor %}
-      </div>
-    {% endif %}
-
-    <p id="empty-documents-message" class="empty-documents-message" hidden>
-      Selecione um documento para visualizar.
-    </p>
-
-    <div id="documents" class="documents-grid">
-      {% for document in documents %}
-        <section
-          class="document-panel box paper{% if loop.first %} document-active{% endif %}"
-          data-document-id="{{ document.slug }}"
-          aria-labelledby="document-title-{{ loop.index }}"
-          {% if not loop.first %}hidden{% endif %}
-        >
-          <header class="document-header paper">
-            <h2 id="document-title-{{ loop.index }}">{{ document.name }}</h2>
-          </header>
-
-          <div class="document-lines">
-            {% for line in document.lines %}
-              <div
-                class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
-                data-panel-id="{{ document.slug }}:{{ line.line_number }}"
-                data-indent="{{ line.indent }}"
-                style="margin-left: {{ line.indent * 20 }}px;"
+            {% for document in module.documents %}
+              {% set document_id = module.slug ~ ':' ~ document.slug %}
+              <button
+                class="document-toggle paper{% if loop.first %} active{% endif %}"
+                type="button"
+                aria-pressed="{% if loop.first %}true{% else %}false{% endif %}"
+                data-module="{{ module.slug }}"
+                data-document-toggle="{{ document_id }}"
               >
-                <div
-                  class="panel-header paper"
-                  {% if line.comments %}
-                    role="button"
-                    tabindex="0"
-                    aria-expanded="false"
-                  {% else %}
-                    aria-disabled="true"
-                  {% endif %}
-                  data-search-text="{{ line.search_text }}"
-                >
-                  {{ line.text }}
-                </div>
-
-                {% if line.comments %}
-                  <div class="panel-collapse">
-                    <div class="panel-body">
-                      {% for comment in line.comments %}
-                        <article
-                          class="comment-item"
-                          data-collection="{{ comment.collection }}"
-                          data-search-text="{{ comment.comment | lower }}"
-                        >
-                          <span class="comment-meta">{{ comment.collection }}</span>
-                          <span class="comment-text">{{- comment.comment -}}</span>
-                        </article>
-                      {% endfor %}
-                    </div>
-                  </div>
-                {% endif %}
-              </div>
+                {{ document.name }}
+              </button>
             {% endfor %}
           </div>
-        </section>
-      {% endfor %}
-    </div>
+        {% endif %}
+
+        <p class="empty-documents-message" data-module-empty="{{ module.slug }}" hidden>
+          Selecione um documento para visualizar.
+        </p>
+
+        <div class="documents-grid" data-module-documents="{{ module.slug }}">
+          {% for document in module.documents %}
+            {% set document_id = module.slug ~ ':' ~ document.slug %}
+            <section
+              class="document-panel box paper{% if loop.first %} document-active{% endif %}"
+              data-module="{{ module.slug }}"
+              data-document-id="{{ document_id }}"
+              aria-labelledby="document-title-{{ module.slug }}-{{ loop.index }}"
+              {% if not loop.first %}hidden{% endif %}
+            >
+              <header class="document-header paper">
+                <h2 id="document-title-{{ module.slug }}-{{ loop.index }}">{{ document.name }}</h2>
+              </header>
+
+              <div class="document-lines">
+                {% for line in document.lines %}
+                  <div
+                    class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
+                    data-module="{{ module.slug }}"
+                    data-panel-id="{{ document_id }}:{{ line.line_number }}"
+                    data-indent="{{ line.indent }}"
+                    style="margin-left: {{ line.indent * 20 }}px;"
+                  >
+                    <div
+                      class="panel-header paper"
+                      {% if line.comments %}
+                        role="button"
+                        tabindex="0"
+                        aria-expanded="false"
+                      {% else %}
+                        aria-disabled="true"
+                      {% endif %}
+                      data-search-text="{{ line.search_text }}"
+                    >{{- line.text | inline_markdown -}}</div>
+
+                    {% if line.comments %}
+                      <div class="panel-collapse">
+                        <div class="panel-body">
+                          {% for comment in line.comments %}
+                            <article
+                              class="comment-item"
+                              data-module="{{ module.slug }}"
+                              data-collection="{{ comment.collection }}"
+                              data-search-text="{{ comment.comment | lower }}"
+                            >
+                              <span class="comment-meta">{{ comment.collection }}</span>
+                              <span class="comment-text">{{- comment.comment | inline_markdown -}}</span>
+                            </article>
+                          {% endfor %}
+                        </div>
+                      </div>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+            </section>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+
+    {% if not modules %}
+      <p class="empty-documents-message">
+        Nenhum módulo encontrado.
+      </p>
+    {% endif %}
   </main>
 
   <script src="{{ url_for('static', filename='widget.js') }}"></script>

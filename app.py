@@ -1,11 +1,41 @@
 import json
+import re
 from pathlib import Path
 
 from flask import Flask, render_template
+from markupsafe import Markup, escape
 
 app = Flask(__name__)
 
 base_files_DIR = Path("utils/base_files")
+INLINE_MARKDOWN_RE = re.compile(r"(\*\*|__|~~)(.+?)\1", re.DOTALL)
+INLINE_MARKDOWN_TAGS = {
+    "**": "strong",
+    "__": "em",
+    "~~": "s",
+}
+
+
+@app.template_filter("inline_markdown")
+def inline_markdown(text):
+    if text is None:
+        return ""
+
+    parts = []
+    last_index = 0
+
+    for match in INLINE_MARKDOWN_RE.finditer(str(text)):
+        tag = INLINE_MARKDOWN_TAGS[match.group(1)]
+
+        parts.append(escape(str(text)[last_index:match.start()]))
+        parts.append(Markup(f"<{tag}>"))
+        parts.append(escape(match.group(2)))
+        parts.append(Markup(f"</{tag}>"))
+        last_index = match.end()
+
+    parts.append(escape(str(text)[last_index:]))
+
+    return Markup("").join(parts)
 
 
 def metadata_name(metadata, fallback):
@@ -43,8 +73,12 @@ def read_markdown_with_metadata(path):
     return raw_lines, metadata, metadata_line_index
 
 
-def load_comments(document_stem):
-    path = base_files_DIR / f"comments.{document_stem}.json"
+def normalize_markdown_line(line):
+    return line.replace("\\p", "\n").replace("\\n", "\n").replace("\\t", "\t")
+
+
+def load_comments(module_dir, document_stem):
+    path = module_dir / f"comments.{document_stem}.json"
 
     if not path.exists():
         return [], {}
@@ -81,7 +115,7 @@ def parse_lines(raw_lines, comments, metadata_line_index=None):
         if not line.strip():
             continue
 
-        expanded = line.expandtabs(4)
+        expanded = normalize_markdown_line(line).expandtabs(4)
         leading_spaces = len(expanded) - len(expanded.lstrip(" "))
         indent = leading_spaces // 4
 
@@ -96,13 +130,13 @@ def parse_lines(raw_lines, comments, metadata_line_index=None):
     return items
 
 
-def load_documents():
+def load_module(module_dir):
     documents = []
     collection_names = []
 
-    for path in sorted(base_files_DIR.glob("*.md"), key=lambda item: item.stem.lower()):
+    for path in sorted(module_dir.glob("*.md"), key=lambda item: item.stem.lower()):
         raw_lines, metadata, metadata_line_index = read_markdown_with_metadata(path)
-        raw_comments, comments = load_comments(path.stem)
+        raw_comments, comments = load_comments(module_dir, path.stem)
 
         for item in raw_comments:
             collection = item.get("collection", "Uncategorized")
@@ -119,10 +153,33 @@ def load_documents():
     return documents, collection_names
 
 
+def module_name(module_dir):
+    return module_dir.name.replace("_", " ").title()
+
+
+def load_modules():
+    modules = []
+
+    for module_dir in sorted(base_files_DIR.iterdir(), key=lambda item: item.name.lower()):
+        if not module_dir.is_dir():
+            continue
+
+        documents, collections = load_module(module_dir)
+
+        modules.append({
+            "slug": module_dir.name,
+            "name": module_name(module_dir),
+            "documents": documents,
+            "collections": collections,
+        })
+
+    return modules
+
+
 @app.route("/")
 def home():
-    documents, collections = load_documents()
-    return render_template("index.html", documents=documents, collections=collections)
+    modules = load_modules()
+    return render_template("index.html", modules=modules)
 
 
 if __name__ == "__main__":

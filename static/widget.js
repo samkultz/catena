@@ -1,9 +1,11 @@
 const panels = document.querySelectorAll(".panel");
-const documentGrid = document.querySelector("#documents");
-const documentToggleList = document.querySelector(".document-toggle-list");
+const moduleToggles = document.querySelectorAll(".module-toggle");
+const moduleWindows = document.querySelectorAll(".module-window");
+const moduleCollections = document.querySelectorAll(".module-collections");
+const documentToggleLists = document.querySelectorAll(".document-toggle-list");
 const documentPanels = document.querySelectorAll(".document-panel");
 const documentToggles = document.querySelectorAll(".document-toggle");
-const emptyDocumentsMessage = document.querySelector("#empty-documents-message");
+const emptyDocumentsMessages = document.querySelectorAll(".empty-documents-message[data-module-empty]");
 const themeStylesheet = document.querySelector("#theme-stylesheet");
 const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
@@ -15,6 +17,7 @@ const searchCommentsToggle = document.querySelector(".search-scope-toggle input[
 const disableAnimationsToggle = document.querySelector("#disable-animations-toggle");
 const simpleGraphicsToggle = document.querySelector("#simple-graphics-toggle");
 const nightModeToggle = document.querySelector("#night-mode-toggle");
+const MODULE_STORAGE_KEY = "catena:active-module";
 const COLLECTION_STORAGE_KEY = "catena:collections";
 const DOCUMENT_STORAGE_KEY = "catena:active-documents";
 const DOCUMENT_ORDER_STORAGE_KEY = "catena:document-order";
@@ -74,6 +77,18 @@ function setPressedButtonState(button, isPressed) {
 
     button.classList.toggle("active", isPressed);
     button.setAttribute("aria-pressed", String(isPressed));
+}
+
+function getActiveModuleId() {
+    const activeToggle = Array.from(moduleToggles).find(
+        (toggle) => toggle.getAttribute("aria-pressed") === "true",
+    );
+
+    return activeToggle?.dataset.moduleToggle ?? moduleToggles[0]?.dataset.moduleToggle ?? "";
+}
+
+function getScopedStorageKey(key, moduleId = getActiveModuleId()) {
+    return moduleId ? `${key}:${moduleId}` : key;
 }
 
 function isAnimationsDisabled() {
@@ -144,9 +159,17 @@ function getActiveDocumentIds() {
         .filter(Boolean);
 }
 
-function getDocumentTogglesInDomOrder() {
+function getDocumentToggleList(moduleId = getActiveModuleId()) {
+    return Array.from(documentToggleLists).find(
+        (toggleList) => toggleList.dataset.module === moduleId,
+    );
+}
+
+function getDocumentTogglesInDomOrder(moduleId = getActiveModuleId()) {
+    const documentToggleList = getDocumentToggleList(moduleId);
+
     if (!documentToggleList) {
-        return Array.from(documentToggles);
+        return Array.from(documentToggles).filter((toggle) => toggle.dataset.module === moduleId);
     }
 
     return Array.from(documentToggleList.querySelectorAll(".document-toggle"));
@@ -165,7 +188,7 @@ function getDocumentOrder() {
 }
 
 function persistDocumentOrder() {
-    writeStorage(DOCUMENT_ORDER_STORAGE_KEY, getDocumentOrder());
+    writeStorage(getScopedStorageKey(DOCUMENT_ORDER_STORAGE_KEY), getDocumentOrder());
 }
 
 function getDocumentToggleRects() {
@@ -217,7 +240,10 @@ function animateDocumentToggleReorder(previousRects) {
 
 function getVisibleDocumentPanelsForReorder() {
     return Array.from(documentPanels).filter(
-        (documentPanel) => !documentPanel.hidden && documentPanel.classList.contains("document-active"),
+        (documentPanel) =>
+            documentPanel.dataset.module === getActiveModuleId() &&
+            !documentPanel.hidden &&
+            documentPanel.classList.contains("document-active"),
     );
 }
 
@@ -269,6 +295,10 @@ function animateDocumentPanelReorder(previousRects) {
 }
 
 function syncDocumentPanelOrder({ animate = false } = {}) {
+    const documentGrid = Array.from(document.querySelectorAll(".documents-grid")).find(
+        (grid) => grid.dataset.moduleDocuments === getActiveModuleId(),
+    );
+
     if (!documentGrid) {
         return;
     }
@@ -289,36 +319,37 @@ function syncDocumentPanelOrder({ animate = false } = {}) {
 }
 
 function restoreDocumentOrder() {
-    if (!documentToggleList) {
-        return;
-    }
+    for (const documentToggleList of documentToggleLists) {
+        const moduleId = documentToggleList.dataset.module;
+        const storedDocumentOrder = readStorage(getScopedStorageKey(DOCUMENT_ORDER_STORAGE_KEY, moduleId), null);
 
-    const storedDocumentOrder = readStorage(DOCUMENT_ORDER_STORAGE_KEY, null);
-
-    if (!Array.isArray(storedDocumentOrder)) {
-        syncDocumentPanelOrder();
-        return;
-    }
-
-    const togglesById = new Map(
-        Array.from(documentToggles).map((toggle) => [toggle.dataset.documentToggle, toggle]),
-    );
-    const restoredIds = new Set();
-
-    for (const documentId of storedDocumentOrder) {
-        const toggle = togglesById.get(String(documentId));
-
-        if (!toggle) {
+        if (!Array.isArray(storedDocumentOrder)) {
             continue;
         }
 
-        documentToggleList.appendChild(toggle);
-        restoredIds.add(toggle.dataset.documentToggle);
-    }
+        const togglesById = new Map(
+            Array.from(documentToggleList.querySelectorAll(".document-toggle")).map((toggle) => [
+                toggle.dataset.documentToggle,
+                toggle,
+            ]),
+        );
+        const restoredIds = new Set();
 
-    for (const toggle of documentToggles) {
-        if (!restoredIds.has(toggle.dataset.documentToggle)) {
+        for (const documentId of storedDocumentOrder) {
+            const toggle = togglesById.get(String(documentId));
+
+            if (!toggle) {
+                continue;
+            }
+
             documentToggleList.appendChild(toggle);
+            restoredIds.add(toggle.dataset.documentToggle);
+        }
+
+        for (const toggle of togglesById.values()) {
+            if (!restoredIds.has(toggle.dataset.documentToggle)) {
+                documentToggleList.appendChild(toggle);
+            }
         }
     }
 
@@ -327,12 +358,13 @@ function restoreDocumentOrder() {
 
 function ensureActiveDocumentSelection() {
     const activeDocumentIds = getActiveDocumentIds();
+    const activeDocumentToggles = getDocumentTogglesInDomOrder();
 
-    if (activeDocumentIds.length > 0 || documentToggles.length === 0) {
+    if (activeDocumentIds.length > 0 || activeDocumentToggles.length === 0) {
         return activeDocumentIds;
     }
 
-    setDocumentButtonState(documentToggles[0], true);
+    setDocumentButtonState(activeDocumentToggles[0], true);
     return getActiveDocumentIds();
 }
 
@@ -348,6 +380,7 @@ function isPanelHeaderDisabled(header) {
 function isDocumentActive(documentPanel) {
     return Boolean(
         documentPanel &&
+        documentPanel.dataset.module === getActiveModuleId() &&
         documentPanel.classList.contains("document-active") &&
         !documentPanel.hidden,
     );
@@ -358,7 +391,7 @@ function isPanelInActiveDocument(panel) {
 }
 
 function persistActiveDocuments() {
-    writeStorage(DOCUMENT_STORAGE_KEY, getActiveDocumentIds());
+    writeStorage(getScopedStorageKey(DOCUMENT_STORAGE_KEY), getActiveDocumentIds());
 }
 
 function clearDocumentVisibilityTimer(documentPanel) {
@@ -371,18 +404,17 @@ function clearDocumentVisibilityTimer(documentPanel) {
 }
 
 function updateDocumentGridColumns() {
-    if (!documentGrid) {
-        return;
+    for (const documentGrid of document.querySelectorAll(".documents-grid")) {
+        const moduleId = documentGrid.dataset.moduleDocuments;
+        const visibleDocumentCount = Array.from(documentPanels)
+            .filter((documentPanel) => documentPanel.dataset.module === moduleId && !documentPanel.hidden)
+            .length;
+
+        documentGrid.style.setProperty(
+            "--active-document-count",
+            String(Math.max(1, visibleDocumentCount)),
+        );
     }
-
-    const visibleDocumentCount = Array.from(documentPanels)
-        .filter((documentPanel) => !documentPanel.hidden)
-        .length;
-
-    documentGrid.style.setProperty(
-        "--active-document-count",
-        String(Math.max(1, visibleDocumentCount)),
-    );
 }
 
 function getNextDocumentToggleReference(toggle) {
@@ -486,6 +518,8 @@ function getDocumentToggleInsertionReference(event) {
 }
 
 function moveDraggedDocumentToggle(event) {
+    const documentToggleList = getDocumentToggleList(draggedDocumentToggle?.dataset.module);
+
     if (!documentToggleList || !draggedDocumentToggle) {
         return;
     }
@@ -551,7 +585,7 @@ function beginDocumentToggleDrag(event) {
     suppressDocumentToggleClick = true;
     toggle.classList.add("document-toggle-dragging");
     getDocumentPanelById(toggle.dataset.documentToggle)?.classList.add("document-panel-floating");
-    documentToggleList?.classList.add("document-toggle-list-dragging");
+    getDocumentToggleList(toggle.dataset.module)?.classList.add("document-toggle-list-dragging");
     updateDocumentToggleDragClone(event);
 }
 
@@ -580,7 +614,7 @@ function finishDocumentTogglePointerDrag(event) {
 
     toggle.classList.remove("document-toggle-dragging");
     getDocumentPanelById(toggle.dataset.documentToggle)?.classList.remove("document-panel-floating");
-    documentToggleList?.classList.remove("document-toggle-list-dragging");
+    getDocumentToggleList(toggle.dataset.module)?.classList.remove("document-toggle-list-dragging");
 
     if (isDragging) {
         persistDocumentOrder();
@@ -631,6 +665,8 @@ function cancelDocumentTogglePointerDrag() {
 }
 
 function prepareDocumentTogglePointerDrag(event, toggle) {
+    const documentToggleList = getDocumentToggleList(toggle.dataset.module);
+
     if (!documentToggleList || event.button !== 0 || documentToggleDragState) {
         return;
     }
@@ -710,9 +746,14 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
 }
 
 function syncDocumentVisibility({ persist = true, animate = true } = {}) {
+    const activeModuleId = getActiveModuleId();
     const activeDocumentIds = new Set(ensureActiveDocumentSelection());
 
     for (const documentPanel of documentPanels) {
+        if (documentPanel.dataset.module !== activeModuleId) {
+            continue;
+        }
+
         const isActive = activeDocumentIds.has(documentPanel.dataset.documentId);
 
         if (isActive) {
@@ -724,8 +765,9 @@ function syncDocumentVisibility({ persist = true, animate = true } = {}) {
 
     updateDocumentGridColumns();
 
-    if (emptyDocumentsMessage) {
-        emptyDocumentsMessage.hidden = activeDocumentIds.size > 0;
+    for (const emptyDocumentsMessage of emptyDocumentsMessages) {
+        emptyDocumentsMessage.hidden =
+            emptyDocumentsMessage.dataset.moduleEmpty !== activeModuleId || activeDocumentIds.size > 0;
     }
 
     if (persist) {
@@ -770,10 +812,11 @@ function persistOpenPanels() {
 
 function persistCollections() {
     const enabledCollections = Array.from(collectionToggles)
+        .filter((toggle) => toggle.dataset.module === getActiveModuleId())
         .filter((toggle) => toggle.checked)
         .map((toggle) => toggle.value);
 
-    writeStorage(COLLECTION_STORAGE_KEY, enabledCollections);
+    writeStorage(getScopedStorageKey(COLLECTION_STORAGE_KEY), enabledCollections);
 }
 
 function openPanel(panel) {
@@ -812,13 +855,18 @@ function hasSelectionWithin(element) {
 
 function applyHighlight(element, query) {
     const originalText = element.dataset.originalText ?? element.textContent ?? "";
+    const originalHtml = element.dataset.originalHtml ?? element.innerHTML ?? "";
 
     if (!("originalText" in element.dataset)) {
         element.dataset.originalText = originalText;
     }
 
+    if (!("originalHtml" in element.dataset)) {
+        element.dataset.originalHtml = originalHtml;
+    }
+
     if (!query) {
-        element.textContent = originalText;
+        element.innerHTML = originalHtml;
         return;
     }
 
@@ -1264,13 +1312,19 @@ function syncSearchResults() {
 }
 
 function syncCollectionVisibility({ persist = true } = {}) {
+    const activeModuleId = getActiveModuleId();
     const enabledCollections = new Set(
         Array.from(collectionToggles)
+            .filter((toggle) => toggle.dataset.module === activeModuleId)
             .filter((toggle) => toggle.checked)
             .map((toggle) => toggle.value),
     );
 
     for (const panel of panels) {
+        if (panel.dataset.module !== activeModuleId) {
+            continue;
+        }
+
         const header = panel.querySelector(".panel-header");
         const commentItems = panel.querySelectorAll(".comment-item");
         const hasComment = commentItems.length > 0;
@@ -1316,7 +1370,8 @@ function syncCollectionVisibility({ persist = true } = {}) {
 }
 
 function restoreCollections() {
-    const storedCollections = readStorage(COLLECTION_STORAGE_KEY, null);
+    const activeModuleId = getActiveModuleId();
+    const storedCollections = readStorage(getScopedStorageKey(COLLECTION_STORAGE_KEY), null);
 
     if (!Array.isArray(storedCollections)) {
         return;
@@ -1325,12 +1380,17 @@ function restoreCollections() {
     const enabledCollections = new Set(storedCollections);
 
     for (const toggle of collectionToggles) {
+        if (toggle.dataset.module !== activeModuleId) {
+            continue;
+        }
+
         toggle.checked = enabledCollections.has(toggle.value);
     }
 }
 
 function restoreActiveDocuments() {
-    const storedDocumentIds = readStorage(DOCUMENT_STORAGE_KEY, null);
+    const activeModuleId = getActiveModuleId();
+    const storedDocumentIds = readStorage(getScopedStorageKey(DOCUMENT_STORAGE_KEY), null);
 
     if (!Array.isArray(storedDocumentIds)) {
         return;
@@ -1339,6 +1399,10 @@ function restoreActiveDocuments() {
     const activeDocumentIds = new Set(storedDocumentIds.map(String));
 
     for (const toggle of documentToggles) {
+        if (toggle.dataset.module !== activeModuleId) {
+            continue;
+        }
+
         setDocumentButtonState(
             toggle,
             activeDocumentIds.has(toggle.dataset.documentToggle),
@@ -1368,6 +1432,60 @@ function restoreOpenPanels() {
 
         restorePanel(panel);
     }
+}
+
+function setActiveModule(moduleId, { persist = true, restoreState = true } = {}) {
+    if (!moduleId) {
+        return;
+    }
+
+    for (const toggle of moduleToggles) {
+        setPressedButtonState(toggle, toggle.dataset.moduleToggle === moduleId);
+    }
+
+    for (const moduleWindow of moduleWindows) {
+        const isActive = moduleWindow.dataset.moduleWindow === moduleId;
+
+        moduleWindow.hidden = !isActive;
+        moduleWindow.classList.toggle("module-active", isActive);
+    }
+
+    for (const collectionGroup of moduleCollections) {
+        const isActive = collectionGroup.dataset.moduleCollections === moduleId;
+
+        collectionGroup.hidden = !isActive;
+        collectionGroup.classList.toggle("module-active", isActive);
+    }
+
+    if (persist) {
+        writeStorage(MODULE_STORAGE_KEY, moduleId);
+    }
+
+    if (restoreState) {
+        restoreCollections();
+        restoreActiveDocuments();
+    }
+
+    syncDocumentPanelOrder();
+    syncDocumentVisibility({ persist: false, animate: false });
+    syncCollectionVisibility({ persist: false });
+    restoreOpenPanels();
+    syncSearchResults();
+    updateMenuPush();
+}
+
+function restoreActiveModule() {
+    const storedModuleId = readStorage(MODULE_STORAGE_KEY, null);
+    const availableModuleIds = new Set(
+        Array.from(moduleToggles)
+            .map((toggle) => toggle.dataset.moduleToggle)
+            .filter(Boolean),
+    );
+    const moduleId = availableModuleIds.has(storedModuleId)
+        ? storedModuleId
+        : moduleToggles[0]?.dataset.moduleToggle;
+
+    setActiveModule(moduleId, { persist: false });
 }
 
 for (const panel of panels) {
@@ -1445,6 +1563,12 @@ for (const toggle of collectionToggles) {
     toggle.addEventListener("change", syncCollectionVisibility);
 }
 
+for (const toggle of moduleToggles) {
+    toggle.addEventListener("click", () => {
+        setActiveModule(toggle.dataset.moduleToggle);
+    });
+}
+
 for (const toggle of documentToggles) {
     toggle.draggable = false;
 
@@ -1511,11 +1635,5 @@ if (searchCommentsToggle) {
 }
 
 restoreDisplayPreferences();
-restoreCollections();
 restoreDocumentOrder();
-restoreActiveDocuments();
-syncDocumentVisibility({ persist: false, animate: false });
-syncCollectionVisibility({ persist: false });
-restoreOpenPanels();
-syncSearchResults();
-updateMenuPush();
+restoreActiveModule();
