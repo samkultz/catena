@@ -307,6 +307,149 @@ body.menu-closing .menu-backdrop {
         inset 0 -1px 0 rgba(255, 255, 255, 0.75);
 }
 
+.digesto-year-filter {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px 16px 10px;
+    border-radius: 8px;
+}
+
+.digesto-year-filter-head,
+.digesto-year-filter-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.digesto-year-filter-title {
+    font: 600 14px Arial, sans-serif;
+}
+
+.digesto-year-filter-value,
+.digesto-year-filter-labels {
+    color: rgba(0, 0, 0, 0.58);
+    font: 12px Arial, sans-serif;
+}
+
+.digesto-year-filter-control {
+    position: relative;
+    height: 92px;
+    margin-top: 6px;
+}
+
+.digesto-year-filter-graph {
+    position: absolute;
+    inset: 0 0 16px;
+    width: 100%;
+    height: 76px;
+}
+
+.digesto-year-filter-area-bg {
+    fill: rgba(0, 0, 0, 0.08);
+}
+
+.digesto-year-filter-area-fg {
+    fill: rgba(70, 72, 76, 0.42);
+}
+
+.digesto-year-filter-track {
+    position: absolute;
+    right: 0;
+    bottom: 6px;
+    left: 0;
+    height: 24px;
+}
+
+.digesto-year-filter-track-base,
+.digesto-year-filter-track-fill {
+    position: absolute;
+    top: 50%;
+    height: 8px;
+    border-radius: 999px;
+    transform: translateY(-50%);
+}
+
+.digesto-year-filter-track-base {
+    right: 0;
+    left: 0;
+    background: rgba(0, 0, 0, 0.12);
+}
+
+.digesto-year-filter-track-fill {
+    left: var(--year-filter-start, 0%);
+    width: var(--year-filter-width, 100%);
+    background: #6f7378;
+    transition: left 180ms ease, width 180ms ease;
+}
+
+.digesto-year-filter-thumb {
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    border: 3px solid #ffffff;
+    border-radius: 50%;
+    background: #6f7378;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+    transform: translate(-50%, -50%);
+    transition: left 180ms ease;
+}
+
+.digesto-year-filter-thumb[data-year-filter-min-thumb] {
+    left: var(--year-filter-start, 0%);
+}
+
+.digesto-year-filter-thumb[data-year-filter-max-thumb] {
+    left: var(--year-filter-end, 100%);
+}
+
+.digesto-year-filter-input {
+    position: absolute;
+    right: 0;
+    bottom: 6px;
+    left: 0;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    outline: none;
+    pointer-events: none;
+}
+
+.digesto-year-filter-input::-webkit-slider-runnable-track {
+    height: 24px;
+    background: transparent;
+}
+
+.digesto-year-filter-input::-moz-range-track {
+    height: 24px;
+    background: transparent;
+}
+
+.digesto-year-filter-input::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.digesto-year-filter-input::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
 .document-toggle-drag-clone {
     position: fixed;
     top: 0;
@@ -477,6 +620,73 @@ body.menu-closing .menu-backdrop {
         border-color 180ms ease;
 }
 
+.panel-copy-button {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 4;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: rgba(0, 0, 0, 0.56);
+    font-size: 0;
+    line-height: 0;
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.panel-copy-button::before,
+.panel-copy-button::after {
+    content: "";
+    position: absolute;
+    width: 9px;
+    height: 10px;
+    border: 1px solid currentColor;
+    border-radius: 2px;
+}
+
+.panel-copy-button::before {
+    top: 5px;
+    left: 7px;
+}
+
+.panel-copy-button::after {
+    top: 7px;
+    left: 5px;
+    background: inherit;
+}
+
+.panel:hover > .panel-copy-button,
+.panel-copy-button:focus-visible,
+.panel-copy-button.copied {
+    opacity: 1;
+}
+
+.panel-copy-button:hover,
+.panel-copy-button.copied {
+    background: transparent;
+    color: rgba(0, 0, 0, 0.82);
+}
+
+.panel-copy-button.copied::before {
+    width: 10px;
+    height: 6px;
+    top: 6px;
+    left: 5px;
+    border-top: 0;
+    border-right: 0;
+    border-radius: 0;
+    transform: rotate(-45deg);
+}
+
+.panel-copy-button.copied::after {
+    display: none;
+}
+
 .panel-header[role="button"]:focus-visible {
     outline: 2px solid rgba(56, 121, 199, 0.55);
     outline-offset: 2px;
@@ -493,7 +703,7 @@ body.menu-closing .menu-backdrop {
 .panel-header.paper {
     min-height: 0;
     margin: 8px 8px 0;
-    padding: 8px 12px;
+    padding: 8px 44px 8px 12px;
     border-radius: 8px;
 }
 

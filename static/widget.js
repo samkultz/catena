@@ -1,4 +1,4 @@
-const panels = document.querySelectorAll(".panel");
+let panels = document.querySelectorAll(".panel");
 const moduleToggles = document.querySelectorAll(".module-toggle");
 const moduleWindows = document.querySelectorAll(".module-window");
 const moduleCollections = document.querySelectorAll(".module-collections");
@@ -14,6 +14,7 @@ const container = document.querySelector(".container");
 const collectionToggles = document.querySelectorAll(".collection-toggle");
 const searchInput = document.querySelector("#search-input");
 const searchCommentsToggle = document.querySelector(".search-scope-toggle input[type='checkbox']");
+const yearFilters = document.querySelectorAll(".digesto-year-filter");
 const disableAnimationsToggle = document.querySelector("#disable-animations-toggle");
 const simpleGraphicsToggle = document.querySelector("#simple-graphics-toggle");
 const nightModeToggle = document.querySelector("#night-mode-toggle");
@@ -22,6 +23,7 @@ const COLLECTION_STORAGE_KEY = "catena:collections";
 const DOCUMENT_STORAGE_KEY = "catena:active-documents";
 const DOCUMENT_ORDER_STORAGE_KEY = "catena:document-order";
 const PANEL_STORAGE_KEY = "catena:open-panels";
+const YEAR_FILTER_STORAGE_KEY = "catena:year-filter";
 const DISABLE_ANIMATIONS_STORAGE_KEY = "catena:disable-animations";
 const SIMPLE_GRAPHICS_STORAGE_KEY = "catena:simple-graphics";
 const NIGHT_MODE_STORAGE_KEY = "catena:night-mode";
@@ -35,13 +37,26 @@ const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
 const SEARCH_PANEL_BATCH_SIZE = 60;
 const SEARCH_EXCERPT_WORD_LIMIT = 50;
 const SEARCH_EXCERPT_MATCH_WORD_POSITION = 24;
-const headerHighlightTargets = document.querySelectorAll(".panel-header");
-const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
+let headerHighlightTargets = document.querySelectorAll(".panel-header");
+let commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
 let documentToggleDragState = null;
 let suppressDocumentToggleClick = false;
 let activeSearchRunId = 0;
 let queuedSearchFrame = null;
+const panelBodyObserver = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) {
+            const panel = entry.target.closest(".panel");
+
+            if (!panel || !panel.classList.contains("open")) {
+                continue;
+            }
+
+            updatePanelHeight(panel);
+        }
+    })
+    : null;
 
 document.documentElement.style.setProperty(
     "--document-reorder-duration",
@@ -82,6 +97,12 @@ function setPressedButtonState(button, isPressed) {
 
     button.classList.toggle("active", isPressed);
     button.setAttribute("aria-pressed", String(isPressed));
+}
+
+function refreshDynamicElements() {
+    panels = document.querySelectorAll(".panel");
+    headerHighlightTargets = document.querySelectorAll(".panel-header");
+    commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 }
 
 function getActiveModuleId() {
@@ -392,7 +413,9 @@ function isDocumentActive(documentPanel) {
 }
 
 function isPanelInActiveDocument(panel) {
-    return isDocumentActive(panel.closest(".document-panel")) && panel.dataset.collectionVisible !== "false";
+    return isDocumentActive(panel.closest(".document-panel")) &&
+        panel.dataset.collectionVisible !== "false" &&
+        panel.dataset.yearVisible !== "false";
 }
 
 function persistActiveDocuments() {
@@ -750,6 +773,48 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
     }, DOCUMENT_PANEL_ANIMATION_MS);
 }
 
+async function loadDocumentPanel(documentPanel) {
+    if (!documentPanel || documentPanel.dataset.loaded === "true" || documentPanel.dataset.loading === "true") {
+        return;
+    }
+
+    const moduleId = documentPanel.dataset.module;
+    const documentSlug = documentPanel.dataset.documentSlug;
+    const linesContainer = documentPanel.querySelector(".document-lines");
+
+    if (!moduleId || !documentSlug || !linesContainer) {
+        return;
+    }
+
+    documentPanel.dataset.loading = "true";
+
+    try {
+        const response = await fetch(
+            `/api/modules/${encodeURIComponent(moduleId)}/documents/${encodeURIComponent(documentSlug)}`,
+            { headers: { Accept: "text/html" } },
+        );
+
+        if (!response.ok) {
+            throw new Error(`Failed to load document ${moduleId}:${documentSlug}`);
+        }
+
+        linesContainer.innerHTML = await response.text();
+        documentPanel.dataset.loaded = "true";
+
+        refreshDynamicElements();
+        bindPanelEvents();
+        syncCollectionVisibility({ persist: false });
+        syncYearFilterVisibility({ persist: false });
+        restoreOpenPanels();
+        syncSearchResults();
+    } catch (error) {
+        linesContainer.textContent = "Erro ao carregar documento.";
+        console.error(error);
+    } finally {
+        documentPanel.dataset.loading = "false";
+    }
+}
+
 function syncDocumentVisibility({ persist = true, animate = true } = {}) {
     const activeModuleId = getActiveModuleId();
     const activeDocumentIds = new Set(ensureActiveDocumentSelection());
@@ -763,6 +828,7 @@ function syncDocumentVisibility({ persist = true, animate = true } = {}) {
 
         if (isActive) {
             showDocumentPanel(documentPanel, { animate });
+            void loadDocumentPanel(documentPanel);
         } else {
             hideDocumentPanel(documentPanel, { animate });
         }
@@ -801,7 +867,7 @@ function getSearchableText(element) {
     if (!element) {
         return "";
     }
-    return (element.dataset.searchText ?? "").toLocaleLowerCase();
+    return (element.dataset.searchText ?? element.dataset.originalText ?? element.textContent ?? "").toLocaleLowerCase();
 }
 
 function getOpenPanelIds() {
@@ -822,6 +888,30 @@ function persistCollections() {
         .map((toggle) => toggle.value);
 
     writeStorage(getScopedStorageKey(COLLECTION_STORAGE_KEY), enabledCollections);
+}
+
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-1000px";
+    textarea.style.left = "-1000px";
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    textarea.remove();
+}
+
+function getPanelCopyText(panel) {
+    const header = panel.querySelector(".panel-header");
+
+    return header?.dataset.originalText ?? header?.textContent ?? "";
 }
 
 function openPanel(panel) {
@@ -954,8 +1044,8 @@ function getOriginalText(element) {
     return element?.dataset.originalText ?? element?.textContent ?? "";
 }
 
-function getMarkdownText(element) {
-    return element?.dataset.markdownText ?? getOriginalText(element);
+function getHeaderMarkdown(element) {
+    return element?.dataset.headerMarkdown ?? "";
 }
 
 function rememberOriginalContent(element) {
@@ -1121,9 +1211,12 @@ function renderSearchHeader(header, query, shouldUseExcerpt) {
         return;
     }
 
-    const originalText = getMarkdownText(header);
-    const headerLine = getSearchResultHeader(originalText);
-    const excerpts = getSearchExcerpts(originalText, query, { afterIndex: headerLine.endIndex });
+    const originalText = getOriginalText(header);
+    const headerText = getHeaderMarkdown(header);
+    const headerLine = headerText
+        ? { text: headerText, endIndex: headerText.length }
+        : getSearchResultHeader(originalText);
+    const excerpts = getSearchExcerpts(originalText, query, { afterIndex: 0 });
 
     if (excerpts.length === 0 && !headerLine.text) {
         header.dataset.searchExcerpt = "false";
@@ -1252,9 +1345,163 @@ function isCommentCollectionVisible(commentItem) {
 }
 
 function isPanelCollectionVisible(panel, enabledCollections) {
-    const collection = panel.dataset.lineCollection;
+    const collections = (panel.dataset.lineCollections || panel.dataset.lineCollection || "")
+        .split("|||")
+        .map((collection) => collection.trim())
+        .filter(Boolean);
 
-    return !collection || enabledCollections.has(collection);
+    return collections.length === 0 ||
+        collections.every((collection) => enabledCollections.has(collection));
+}
+
+function getYearFilter(moduleId = "digesto") {
+    return Array.from(yearFilters).find((filter) => filter.dataset.yearFilter === moduleId) ?? null;
+}
+
+function getYearFilterBounds(filter) {
+    const minYear = Number.parseInt(filter?.dataset.minYear ?? "", 10);
+    const maxYear = Number.parseInt(filter?.dataset.maxYear ?? "", 10);
+
+    return {
+        min: Number.isNaN(minYear) ? 0 : minYear,
+        max: Number.isNaN(maxYear) ? 0 : maxYear,
+    };
+}
+
+function clampYear(value, minYear, maxYear) {
+    const year = Number.parseFloat(value);
+
+    if (Number.isNaN(year)) {
+        return minYear;
+    }
+
+    return Math.min(maxYear, Math.max(minYear, year));
+}
+
+function displayYear(value) {
+    return String(Math.round(value));
+}
+
+function getYearFilterRange(moduleId = "digesto") {
+    const filter = getYearFilter(moduleId);
+
+    if (!filter) {
+        return null;
+    }
+
+    const { min, max } = getYearFilterBounds(filter);
+    const minInput = filter.querySelector("[data-year-filter-min-input]");
+    const maxInput = filter.querySelector("[data-year-filter-max-input]");
+    const start = clampYear(minInput?.value, min, max);
+    const end = clampYear(maxInput?.value, min, max);
+
+    return {
+        min: Math.min(start, end),
+        max: Math.max(start, end),
+        boundsMin: min,
+        boundsMax: max,
+    };
+}
+
+function updateYearFilterDisplay(filter, range) {
+    if (!filter || !range) {
+        return;
+    }
+
+    const spread = Math.max(1, range.boundsMax - range.boundsMin);
+    const startPercent = ((range.min - range.boundsMin) / spread) * 100;
+    const endPercent = ((range.max - range.boundsMin) / spread) * 100;
+    const valueLabel = filter.querySelector("[data-year-filter-value]");
+    const clip = filter.querySelector("[data-year-filter-clip]");
+    const labelMin = displayYear(range.min);
+    const labelMax = displayYear(range.max);
+
+    filter.style.setProperty("--year-filter-start", `${startPercent}%`);
+    filter.style.setProperty("--year-filter-end", `${endPercent}%`);
+    filter.style.setProperty("--year-filter-width", `${Math.max(0, endPercent - startPercent)}%`);
+
+    if (valueLabel) {
+        valueLabel.textContent = labelMin === labelMax
+            ? `Anos: ${labelMin}`
+            : `Anos: ${labelMin}-${labelMax}`;
+    }
+
+    if (clip) {
+        clip.setAttribute("x", String(startPercent * 10));
+        clip.setAttribute("width", String(Math.max(0, (endPercent - startPercent) * 10)));
+    }
+}
+
+function setYearFilterRange(filter, minYear, maxYear, { persist = true } = {}) {
+    if (!filter) {
+        return;
+    }
+
+    const bounds = getYearFilterBounds(filter);
+    const start = clampYear(minYear, bounds.min, bounds.max);
+    const end = clampYear(maxYear, bounds.min, bounds.max);
+    const range = {
+        min: Math.min(start, end),
+        max: Math.max(start, end),
+        boundsMin: bounds.min,
+        boundsMax: bounds.max,
+    };
+    const minInput = filter.querySelector("[data-year-filter-min-input]");
+    const maxInput = filter.querySelector("[data-year-filter-max-input]");
+
+    if (minInput) {
+        minInput.value = String(range.min);
+    }
+
+    if (maxInput) {
+        maxInput.value = String(range.max);
+    }
+
+    updateYearFilterDisplay(filter, range);
+
+    if (persist) {
+        writeStorage(`${YEAR_FILTER_STORAGE_KEY}:${filter.dataset.yearFilter}`, {
+            min: range.min,
+            max: range.max,
+        });
+    }
+}
+
+function restoreYearFilters() {
+    for (const filter of yearFilters) {
+        const bounds = getYearFilterBounds(filter);
+        const storedRange = readStorage(`${YEAR_FILTER_STORAGE_KEY}:${filter.dataset.yearFilter}`, null);
+
+        if (storedRange && typeof storedRange === "object") {
+            setYearFilterRange(filter, storedRange.min, storedRange.max, { persist: false });
+        } else {
+            setYearFilterRange(filter, bounds.min, bounds.max, { persist: false });
+        }
+    }
+}
+
+function isPanelYearVisible(panel) {
+    if (panel.dataset.module !== "digesto") {
+        return true;
+    }
+
+    const range = getYearFilterRange("digesto");
+
+    if (!range) {
+        return true;
+    }
+
+    const year = Number.parseInt(panel.dataset.year ?? "", 10);
+
+    if (Number.isNaN(year)) {
+        return true;
+    }
+
+    return year >= range.min && year <= range.max;
+}
+
+function applyPanelVisibilityState(panel) {
+    panel.hidden = panel.dataset.collectionVisible === "false" || panel.dataset.yearVisible === "false";
 }
 
 function isCommentSearchVisible(commentItem) {
@@ -1386,28 +1633,6 @@ function clearSearchOpenState(panel) {
 
     delete panel.dataset.searchOpenedByFilter;
     delete panel.dataset.searchLockOpen;
-}
-
-if (typeof ResizeObserver !== "undefined") {
-    const panelBodyObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-            const panel = entry.target.closest(".panel");
-
-            if (!panel || !panel.classList.contains("open")) {
-                continue;
-            }
-
-            updatePanelHeight(panel);
-        }
-    });
-
-    for (const panel of panels) {
-        const panelBody = panel.querySelector(".panel-body");
-
-        if (panelBody) {
-            panelBodyObserver.observe(panelBody);
-        }
-    }
 }
 
 function setMenuOpen(isOpen) {
@@ -1668,7 +1893,7 @@ function syncCollectionVisibility({ persist = true } = {}) {
         const isLineCollectionEnabled = isPanelCollectionVisible(panel, enabledCollections);
 
         panel.dataset.collectionVisible = String(isLineCollectionEnabled);
-        panel.hidden = !isLineCollectionEnabled;
+        applyPanelVisibilityState(panel);
 
         if (!isLineCollectionEnabled) {
             if (panel.dataset.searchLockOpen === "true") {
@@ -1711,6 +1936,35 @@ function syncCollectionVisibility({ persist = true } = {}) {
 
     if (persist) {
         persistCollections();
+        persistOpenPanels();
+    }
+
+    syncSearchResults();
+}
+
+function syncYearFilterVisibility({ persist = true } = {}) {
+    const range = getYearFilterRange("digesto");
+
+    if (!range) {
+        return;
+    }
+
+    for (const panel of panels) {
+        if (panel.dataset.module !== "digesto") {
+            continue;
+        }
+
+        const isYearEnabled = isPanelYearVisible(panel);
+
+        panel.dataset.yearVisible = String(isYearEnabled);
+        applyPanelVisibilityState(panel);
+
+        if (!isYearEnabled && panel.dataset.searchLockOpen === "true") {
+            clearSearchOpenState(panel);
+        }
+    }
+
+    if (persist) {
         persistOpenPanels();
     }
 
@@ -1817,6 +2071,7 @@ function setActiveModule(moduleId, { persist = true, restoreState = true } = {})
     syncDocumentPanelOrder();
     syncDocumentVisibility({ persist: false, animate: false });
     syncCollectionVisibility({ persist: false });
+    syncYearFilterVisibility({ persist: false });
     restoreOpenPanels();
     syncSearchResults();
     updateMenuPush();
@@ -1836,62 +2091,160 @@ function restoreActiveModule() {
     setActiveModule(moduleId, { persist: false });
 }
 
-for (const panel of panels) {
-    const header = panel.querySelector(".panel-header");
-    const collapse = panel.querySelector(".panel-collapse");
+function bindPanelEvents() {
+    for (const panel of panels) {
+        if (panel.dataset.bound === "true") {
+            continue;
+        }
 
-    if (!header) {
-        continue;
+        const header = panel.querySelector(".panel-header");
+        const collapse = panel.querySelector(".panel-collapse");
+        const copyButton = panel.querySelector(".panel-copy-button");
+
+        if (!header) {
+            continue;
+        }
+
+        const panelBody = panel.querySelector(".panel-body");
+
+        if (panelBody && panelBodyObserver) {
+            panelBodyObserver.observe(panelBody);
+        }
+
+        const togglePanelFromHeader = () => {
+            if (hasSelectionWithin(header)) {
+                return;
+            }
+
+            const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+
+            if (query && toggleSearchExcerpt(header, query)) {
+                return;
+            }
+
+            if (!collapse) {
+                return;
+            }
+
+            if (isPanelHeaderDisabled(header)) {
+                return;
+            }
+
+            if (panel.dataset.searchLockOpen === "true") {
+                return;
+            }
+
+            if (panel.dataset.hasVisibleComments === "false") {
+                return;
+            }
+
+            const isOpen = panel.classList.contains("open");
+
+            if (isOpen) {
+                closePanel(panel);
+                persistOpenPanels();
+            } else {
+                openPanel(panel);
+                persistOpenPanels();
+            }
+        };
+
+        header.addEventListener("click", togglePanelFromHeader);
+
+        header.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") {
+                return;
+            }
+
+            event.preventDefault();
+            togglePanelFromHeader();
+        });
+
+        if (copyButton) {
+            copyButton.removeAttribute("title");
+            copyButton.textContent = "";
+
+            copyButton.addEventListener("click", async (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+
+                const text = getPanelCopyText(panel);
+
+                if (!text) {
+                    return;
+                }
+
+                try {
+                    await copyTextToClipboard(text);
+                    copyButton.classList.add("copied");
+                    copyButton.textContent = "";
+
+                    window.setTimeout(() => {
+                        copyButton.classList.remove("copied");
+                        copyButton.textContent = "";
+                    }, 900);
+                } catch (error) {
+                    console.error(error);
+                }
+            });
+        }
+
+        panel.dataset.bound = "true";
     }
+}
 
-    const togglePanelFromHeader = () => {
-        if (hasSelectionWithin(header)) {
-            return;
+function bindYearFilterEvents() {
+    for (const filter of yearFilters) {
+        if (filter.dataset.bound === "true") {
+            continue;
         }
 
-        const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+        const minInput = filter.querySelector("[data-year-filter-min-input]");
+        const maxInput = filter.querySelector("[data-year-filter-max-input]");
 
-        if (query && toggleSearchExcerpt(header, query)) {
-            return;
+        if (!minInput || !maxInput) {
+            continue;
         }
 
-        if (!collapse) {
-            return;
-        }
+        const readRangeFromInputs = (event) => {
+            let minYear = Number.parseFloat(minInput.value);
+            let maxYear = Number.parseFloat(maxInput.value);
 
-        if (isPanelHeaderDisabled(header)) {
-            return;
-        }
+            if (minYear > maxYear) {
+                if (event.target === minInput) {
+                    maxYear = minYear;
+                } else {
+                    minYear = maxYear;
+                }
+            }
 
-        if (panel.dataset.searchLockOpen === "true") {
-            return;
-        }
+            return { minYear, maxYear };
+        };
 
-        if (panel.dataset.hasVisibleComments === "false") {
-            return;
-        }
+        const snapRangeToYears = (range) => ({
+            minYear: Math.round(range.minYear),
+            maxYear: Math.round(range.maxYear),
+        });
 
-        const isOpen = panel.classList.contains("open");
+        const handleInput = (event) => {
+            const { minYear, maxYear } = readRangeFromInputs(event);
 
-        if (isOpen) {
-            closePanel(panel);
-            persistOpenPanels();
-        } else {
-            openPanel(panel);
-            persistOpenPanels();
-        }
-    };
+            setYearFilterRange(filter, minYear, maxYear, { persist: false });
+        };
 
-    header.addEventListener("click", togglePanelFromHeader);
+        const handleChange = (event) => {
+            const { minYear, maxYear } = snapRangeToYears(readRangeFromInputs(event));
 
-    header.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") {
-            return;
-        }
+            setYearFilterRange(filter, minYear, maxYear);
+            syncYearFilterVisibility();
+        };
 
-        event.preventDefault();
-        togglePanelFromHeader();
-    });
+        minInput.addEventListener("input", handleInput);
+        maxInput.addEventListener("input", handleInput);
+        minInput.addEventListener("change", handleChange);
+        maxInput.addEventListener("change", handleChange);
+        filter.dataset.bound = "true";
+    }
 }
 
 window.addEventListener("resize", () => {
@@ -1994,4 +2347,7 @@ if (searchCommentsToggle) {
 
 restoreDisplayPreferences();
 restoreDocumentOrder();
+bindYearFilterEvents();
+restoreYearFilters();
+bindPanelEvents();
 restoreActiveModule();

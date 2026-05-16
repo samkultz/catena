@@ -157,6 +157,70 @@
           </div>
         {% endif %}
 
+        {% if module.slug == "digesto" and module.year_filter %}
+          <section
+            class="digesto-year-filter paper"
+            data-year-filter="{{ module.slug }}"
+            data-min-year="{{ module.year_filter.min }}"
+            data-max-year="{{ module.year_filter.max }}"
+            data-year-counts='{{ module.year_filter.counts | tojson }}'
+          >
+            <div class="digesto-year-filter-head">
+              <span class="digesto-year-filter-value" data-year-filter-value>
+                Anos: {{ module.year_filter.min }}-{{ module.year_filter.max }}
+              </span>
+            </div>
+            <div class="digesto-year-filter-control">
+              <svg
+                class="digesto-year-filter-graph"
+                viewBox="0 0 1000 90"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path class="digesto-year-filter-area-bg" d="{{ module.year_filter.area_path }}"></path>
+                <clipPath id="digesto-year-filter-highlight">
+                  <rect data-year-filter-clip x="0" y="0" width="1000" height="90"></rect>
+                </clipPath>
+                <path
+                  class="digesto-year-filter-area-fg"
+                  clip-path="url(#digesto-year-filter-highlight)"
+                  d="{{ module.year_filter.area_path }}"
+                ></path>
+              </svg>
+              <div class="digesto-year-filter-track" aria-hidden="true">
+                <span class="digesto-year-filter-track-base"></span>
+                <span class="digesto-year-filter-track-fill" data-year-filter-track-fill></span>
+                <span class="digesto-year-filter-thumb" data-year-filter-min-thumb></span>
+                <span class="digesto-year-filter-thumb" data-year-filter-max-thumb></span>
+              </div>
+              <input
+                class="digesto-year-filter-input"
+                data-year-filter-min-input
+                type="range"
+                min="{{ module.year_filter.min }}"
+                max="{{ module.year_filter.max }}"
+                step="any"
+                value="{{ module.year_filter.min }}"
+                aria-label="Ano inicial"
+              >
+              <input
+                class="digesto-year-filter-input"
+                data-year-filter-max-input
+                type="range"
+                min="{{ module.year_filter.min }}"
+                max="{{ module.year_filter.max }}"
+                step="any"
+                value="{{ module.year_filter.max }}"
+                aria-label="Ano final"
+              >
+            </div>
+            <div class="digesto-year-filter-labels">
+              <span>{{ module.year_filter.min }}</span>
+              <span>{{ module.year_filter.max }}</span>
+            </div>
+          </section>
+        {% endif %}
+
         <p class="empty-documents-message" data-module-empty="{{ module.slug }}" hidden>
           Selecione um documento para visualizar.
         </p>
@@ -168,6 +232,8 @@
               class="document-panel box paper{% if loop.first %} document-active{% endif %}"
               data-module="{{ module.slug }}"
               data-document-id="{{ document_id }}"
+              data-document-slug="{{ document.slug }}"
+              data-loaded="false"
               aria-labelledby="document-title-{{ module.slug }}-{{ loop.index }}"
               {% if not loop.first %}hidden{% endif %}
             >
@@ -175,49 +241,7 @@
                 <h2 id="document-title-{{ module.slug }}-{{ loop.index }}">{{ document.name }}</h2>
               </header>
 
-              <div class="document-lines">
-                {% for line in document.lines %}
-                  <div
-                    class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
-                    data-module="{{ module.slug }}"
-                    data-panel-id="{{ document_id }}:{{ line.line_number }}"
-                    data-indent="{{ line.indent }}"
-                    {% if line.collection %}data-line-collection="{{ line.collection }}"{% endif %}
-                    style="margin-left: {{ line.indent * 20 }}px;"
-                  >
-                    <div
-                      class="panel-header paper"
-                      {% if line.comments %}
-                        role="button"
-                        tabindex="0"
-                        aria-expanded="false"
-                      {% else %}
-                        aria-disabled="true"
-                      {% endif %}
-                      data-search-text="{{ line.search_text }}"
-                      data-markdown-text="{{ line.text }}"
-                    >{{- line.text | inline_markdown -}}</div>
-
-                    {% if line.comments %}
-                      <div class="panel-collapse">
-                        <div class="panel-body">
-                          {% for comment in line.comments %}
-                            <article
-                              class="comment-item"
-                              data-module="{{ module.slug }}"
-                              data-collection="{{ comment.collection }}"
-                              data-search-text="{{ comment.comment | lower }}"
-                            >
-                              <span class="comment-meta">{{ comment.collection }}</span>
-                              <span class="comment-text">{{- comment.comment | inline_markdown -}}</span>
-                            </article>
-                          {% endfor %}
-                        </div>
-                      </div>
-                    {% endif %}
-                  </div>
-                {% endfor %}
-              </div>
+              <div class="document-lines" data-document-lines="{{ document_id }}"></div>
             </section>
           {% endfor %}
         </div>
