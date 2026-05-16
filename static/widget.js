@@ -32,11 +32,14 @@ const DOCUMENT_REORDER_ANIMATION_MS = 1500;
 const DOCUMENT_PANEL_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
+const SEARCH_PANEL_BATCH_SIZE = 60;
 const headerHighlightTargets = document.querySelectorAll(".panel-header");
 const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
 let documentToggleDragState = null;
 let suppressDocumentToggleClick = false;
+let activeSearchRunId = 0;
+let queuedSearchFrame = null;
 
 document.documentElement.style.setProperty(
     "--document-reorder-duration",
@@ -902,6 +905,23 @@ function applySearchHighlights(query, includeComments) {
     }
 }
 
+function cancelQueuedSearchFrame() {
+    if (queuedSearchFrame === null) {
+        return;
+    }
+
+    window.cancelAnimationFrame(queuedSearchFrame);
+    queuedSearchFrame = null;
+}
+
+function queueSearchFrame(callback) {
+    cancelQueuedSearchFrame();
+    queuedSearchFrame = window.requestAnimationFrame(() => {
+        queuedSearchFrame = null;
+        callback();
+    });
+}
+
 function shouldSearchComments() {
     return searchCommentsToggle?.checked ?? true;
 }
@@ -1190,6 +1210,7 @@ function getPanelIndent(panel) {
 function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
     let targetIndent = getPanelIndent(panel) - 1;
     let previousPanel = panel.previousElementSibling;
+    const addedContextPanels = [];
 
     while (targetIndent >= 0 && previousPanel) {
         if (!previousPanel.classList.contains("panel")) {
@@ -1200,8 +1221,9 @@ function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
         const previousIndent = getPanelIndent(previousPanel);
 
         if (previousIndent === targetIndent) {
-            if (!matchingPanels.has(previousPanel)) {
+            if (!matchingPanels.has(previousPanel) && !contextPanels.has(previousPanel)) {
                 contextPanels.add(previousPanel);
+                addedContextPanels.push(previousPanel);
             }
 
             targetIndent -= 1;
@@ -1209,17 +1231,22 @@ function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
 
         previousPanel = previousPanel.previousElementSibling;
     }
+
+    return addedContextPanels;
 }
 
 function syncSearchResults() {
+    activeSearchRunId += 1;
+    cancelQueuedSearchFrame();
+
+    const runId = activeSearchRunId;
     const query = (searchInput?.value || "").trim().toLocaleLowerCase();
     const includeComments = shouldSearchComments();
     const searchComments = Boolean(query && includeComments);
     const matchingPanels = new Set();
     const panelsWithMatchingComments = new Set();
     const contextPanels = new Set();
-
-    applySearchHighlights(query, includeComments);
+    const activePanels = Array.from(panels).filter((panel) => isPanelInActiveDocument(panel));
 
     for (const panel of panels) {
         panel.classList.remove("panel-search-context");
@@ -1234,59 +1261,41 @@ function syncSearchResults() {
             continue;
         }
 
-        const header = panel.querySelector(".panel-header");
-        const commentItems = panel.querySelectorAll(".comment-item");
-        const headerMatches = !query || getSearchableText(header).includes(query);
-        let hasMatchingComment = false;
-
-        if (commentItems.length > 0) {
-            freezePanelHeight(panel);
-        }
-
-        for (const commentItem of commentItems) {
-            let searchVisible = true;
-
-            if (searchComments) {
-                searchVisible = isCommentCollectionVisible(commentItem) &&
-                    getSearchableText(commentItem).includes(query);
-            }
-
-            commentItem.dataset.searchVisible = String(searchVisible);
-
-            if (searchComments && searchVisible) {
-                hasMatchingComment = true;
-            }
-
-            applyCommentVisibility(commentItem);
-        }
-
-        syncCommentSpacing(panel);
-
-        if (!query || headerMatches || hasMatchingComment) {
-            matchingPanels.add(panel);
-        }
-
-        if (searchComments && hasMatchingComment) {
-            panelsWithMatchingComments.add(panel);
-        }
+        panel.classList.toggle("panel-search-hidden", Boolean(query));
     }
 
-    if (query) {
-        for (const panel of matchingPanels) {
-            addSearchContextAncestors(panel, matchingPanels, contextPanels);
+    if (!query) {
+        applySearchHighlights(query, includeComments);
+
+        for (const panel of activePanels) {
+            const commentItems = panel.querySelectorAll(".comment-item");
+
+            if (commentItems.length > 0) {
+                freezePanelHeight(panel);
+            }
+
+            for (const commentItem of commentItems) {
+                commentItem.dataset.searchVisible = "true";
+                applyCommentVisibility(commentItem);
+            }
+
+            syncCommentSpacing(panel);
+
+            if (panel.dataset.searchLockOpen === "true") {
+                clearSearchOpenState(panel);
+            }
+
+            if (panel.classList.contains("open")) {
+                updatePanelHeight(panel);
+            }
         }
+
+        return;
     }
 
-    for (const panel of panels) {
-        if (!isPanelInActiveDocument(panel)) {
-            continue;
-        }
-
-        const matches = matchingPanels.has(panel);
-        const isContext = contextPanels.has(panel);
-
-        panel.classList.toggle("panel-search-hidden", query && !matches && !isContext);
-        panel.classList.toggle("panel-search-context", query && isContext);
+    function revealSearchPanel(panel, { isContext = false } = {}) {
+        panel.classList.toggle("panel-search-hidden", false);
+        panel.classList.toggle("panel-search-context", isContext && !matchingPanels.has(panel));
 
         if (panelsWithMatchingComments.has(panel)) {
             panel.dataset.searchLockOpen = "true";
@@ -1297,7 +1306,7 @@ function syncSearchResults() {
             } else {
                 updatePanelHeight(panel);
             }
-            continue;
+            return;
         }
 
         if (panel.dataset.searchLockOpen === "true") {
@@ -1309,6 +1318,73 @@ function syncSearchResults() {
         }
     }
 
+    function processSearchBatch(startIndex) {
+        if (runId !== activeSearchRunId) {
+            return;
+        }
+
+        const endIndex = Math.min(startIndex + SEARCH_PANEL_BATCH_SIZE, activePanels.length);
+
+        for (let index = startIndex; index < endIndex; index += 1) {
+            const panel = activePanels[index];
+            const header = panel.querySelector(".panel-header");
+            const commentItems = panel.querySelectorAll(".comment-item");
+            const headerMatches = getSearchableText(header).includes(query);
+            let hasMatchingComment = false;
+
+            applyHighlight(header, query);
+
+            if (commentItems.length > 0) {
+                freezePanelHeight(panel);
+            }
+
+            for (const commentItem of commentItems) {
+                let searchVisible = true;
+
+                if (searchComments) {
+                    searchVisible = isCommentCollectionVisible(commentItem) &&
+                        getSearchableText(commentItem).includes(query);
+                }
+
+                commentItem.dataset.searchVisible = String(searchVisible);
+
+                if (searchComments && searchVisible) {
+                    hasMatchingComment = true;
+                }
+
+                for (const target of commentItem.querySelectorAll(".comment-meta, .comment-text")) {
+                    applyHighlight(target, includeComments ? query : "");
+                }
+
+                applyCommentVisibility(commentItem);
+            }
+
+            syncCommentSpacing(panel);
+
+            if (headerMatches || hasMatchingComment) {
+                matchingPanels.add(panel);
+            }
+
+            if (searchComments && hasMatchingComment) {
+                panelsWithMatchingComments.add(panel);
+            }
+
+            if (matchingPanels.has(panel)) {
+                const addedContextPanels = addSearchContextAncestors(panel, matchingPanels, contextPanels);
+                revealSearchPanel(panel);
+
+                for (const contextPanel of addedContextPanels) {
+                    revealSearchPanel(contextPanel, { isContext: true });
+                }
+            }
+        }
+
+        if (endIndex < activePanels.length) {
+            queueSearchFrame(() => processSearchBatch(endIndex));
+        }
+    }
+
+    processSearchBatch(0);
 }
 
 function syncCollectionVisibility({ persist = true } = {}) {

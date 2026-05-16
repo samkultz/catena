@@ -7,11 +7,25 @@ digesto_json = json.loads(digesto_txt)
 md_path = open('/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto.md', 'w')
 
 for item in digesto_json:
+    writing = True
     ementa = item['ementa']
-    # ementa_reuniao, ementa_docInfo = ementa.split(': ', 1)
-    # ement
-    
-    
+
     resolucao = item['resolucao']
     resolucao = re.sub(r'Resolve', r'\\nResolve', resolucao)
-    md_path.write(f'**{ementa}**\\n{resolucao}\n')
+    resolucao = re.sub(r'RESOLVE', r'\\nResolve', resolucao)
+    
+    if len(ementa.split(': ', 1)) > 1:
+        ementa_reuniaoInfo, ementa_docInfo = ementa.split(': ', 1)
+        
+        ementa_reuniao = ementa_reuniaoInfo.split('-')[0].strip()
+        # às vezes é CE-E
+        ementa_ano = ementa_reuniaoInfo.split(' -')[1].strip()
+        ano = int(ementa_ano)
+        
+        ementa_docInfo = ementa_docInfo.split('-')
+        ementa_docNum = ementa_docInfo[0].strip()
+        ementa_docTitule = ementa_docInfo[1].strip()
+        if writing: md_path.write(f'{ementa_reuniaoInfo} - {ementa_docNum}: **{ementa_docTitule}**\\n{resolucao}\n')
+    # outro formato, uma linha
+    else:
+        if writing: md_path.write(f'**{ementa}**\\n{resolucao}\n')
