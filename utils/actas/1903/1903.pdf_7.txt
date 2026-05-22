@@ -1,0 +1,53 @@
+- 6 -
+
+Presbyterio de Pernambuco
+1 Areias
+2 Bahia
+3 Cachoeira
+4 Canhotinha
+5 Fortaleza
+6 Garanhuns
+7 Genipapeiro
+8 Gooyana
+9 Laranjeiras
+10 Maranhão
+11 Natal
+12 Orobó
+13 Palmares
+14 Palmeiras
+15 Parahyba
+16 Recife.
+
+Rio de Janeiro
+1 Alto Jequitibá
+2 Barra Alegre
+3 Nictheroy
+4 Nova Friburgo
+5 Piumhy
+6 Riachuelo
+7 Rio de Janeiro
+8 S. João d'El-rei
+9 S. João Nepomuceno
+10 Ubatuba.
+
+Minas
+1 Araguary
+2 Bagagem
+3 Cabo Verde
+4 Campinas
+5 E. Sto. Pinhal
+6 Crama
+7 Itapira
+8 Mogy-Mirim
+9 S. Bartholomeu
+10 S. João Boa Vista
+
+Resumo:
+1 São Paulo ............... 12
+2 Sul .................... 5
+3 Pernambuco ............. 16
+4 Rio .................... 10
+5 Minas .................. 10
+6 Oeste S. Paulo ......... 12
+
+65

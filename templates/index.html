@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Catena</title>
+  <title>Sam Kultz' IPB Catena</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/daniruiz/skeuos-css@master/css/skeuos.css">
   <link
     id="theme-stylesheet"
@@ -108,7 +108,7 @@
   <div id="menu-backdrop" class="menu-backdrop" hidden></div>
 
   <main class="container">
-    <h1>Catena</h1>
+    <h1>Sam Kultz' IPB Catena</h1>
 
     <div class="search-toolbar">
       <input
@@ -189,6 +189,14 @@
               </svg>
               <div class="digesto-year-filter-track" aria-hidden="true">
                 <span class="digesto-year-filter-track-base"></span>
+                {% for tick in module.year_filter.decade_ticks %}
+                  <span
+                    class="digesto-year-filter-decade-tick"
+                    style="left: {{ tick.position }}%;"
+                  >
+                    <span>{{ tick.year }}</span>
+                  </span>
+                {% endfor %}
                 <span class="digesto-year-filter-track-fill" data-year-filter-track-fill></span>
                 <span class="digesto-year-filter-thumb" data-year-filter-min-thumb></span>
                 <span class="digesto-year-filter-thumb" data-year-filter-max-thumb></span>
@@ -223,6 +231,10 @@
 
         <p class="empty-documents-message" data-module-empty="{{ module.slug }}" hidden>
           Selecione um documento para visualizar.
+        </p>
+
+        <p class="search-empty-message" data-module-search-empty="{{ module.slug }}" hidden>
+          Nenhum resultado encontrado.
         </p>
 
         <div class="documents-grid" data-module-documents="{{ module.slug }}">

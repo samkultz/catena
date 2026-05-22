@@ -1,0 +1,45 @@
+<div
+  class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
+  data-module="{{ module_slug }}"
+  data-panel-id="{{ module_slug }}:{{ document.slug }}:{{ line.line_number }}"
+  data-indent="{{ line.indent }}"
+  {% if line.collection %}data-line-collection="{{ line.collection }}"{% endif %}
+  {% if line.collections %}data-line-collections="{{ line.collections | join('|||') }}"{% endif %}
+  {% if line.year is not none %}data-year="{{ line.year }}"{% endif %}
+  style="margin-left: {{ line.indent * 20 }}px;"
+>
+  <button
+    class="panel-copy-button"
+    type="button"
+    aria-label="Copiar bloco"
+  ></button>
+  <div
+    class="panel-header paper"
+    {% if line.comments %}
+      role="button"
+      tabindex="0"
+      aria-expanded="false"
+    {% else %}
+      aria-disabled="true"
+    {% endif %}
+    data-header-markdown="{{ line.header_text }}"
+  >{{- line.text | inline_markdown -}}</div>
+
+  {% if line.comments %}
+    <div class="panel-collapse">
+      <div class="panel-body">
+        {% for comment in line.comments %}
+          <article
+            class="comment-item"
+            data-module="{{ module_slug }}"
+            data-collection="{{ comment.collection }}"
+            data-search-text="{{ comment.comment | lower }}"
+          >
+            <span class="comment-meta">{{ comment.collection }}</span>
+            <span class="comment-text">{{- comment.comment | inline_markdown -}}</span>
+          </article>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+</div>

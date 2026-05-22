@@ -6,6 +6,7 @@ const documentToggleLists = document.querySelectorAll(".document-toggle-list");
 const documentPanels = document.querySelectorAll(".document-panel");
 const documentToggles = document.querySelectorAll(".document-toggle");
 const emptyDocumentsMessages = document.querySelectorAll(".empty-documents-message[data-module-empty]");
+const searchEmptyMessages = document.querySelectorAll(".search-empty-message[data-module-search-empty]");
 const themeStylesheet = document.querySelector("#theme-stylesheet");
 const menuToggle = document.querySelector("#menu-toggle");
 const menu = document.querySelector("#collection-menu");
@@ -37,13 +38,19 @@ const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
 const SEARCH_PANEL_BATCH_SIZE = 60;
 const SEARCH_EXCERPT_WORD_LIMIT = 50;
 const SEARCH_EXCERPT_MATCH_WORD_POSITION = 24;
+const DIGESTO_SEARCH_DEBOUNCE_MS = 350;
+const DOCUMENT_LOAD_SYNC_INTERVAL_MS = 200;
+const DOCUMENT_LINE_STREAM_DELIMITER = "<!--CATENA-LINE-END-->";
 let headerHighlightTargets = document.querySelectorAll(".panel-header");
 let commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
 let documentToggleDragState = null;
 let suppressDocumentToggleClick = false;
 let activeSearchRunId = 0;
+let activeDocumentLoadId = 0;
 let queuedSearchFrame = null;
+let queuedLoadedPanelStateTimer = null;
+let searchInputDebounceTimer = null;
 const panelBodyObserver = typeof ResizeObserver !== "undefined"
     ? new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -103,6 +110,61 @@ function refreshDynamicElements() {
     panels = document.querySelectorAll(".panel");
     headerHighlightTargets = document.querySelectorAll(".panel-header");
     commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
+}
+
+function cancelSearchInputDebounce() {
+    if (searchInputDebounceTimer === null) {
+        return;
+    }
+
+    window.clearTimeout(searchInputDebounceTimer);
+    searchInputDebounceTimer = null;
+}
+
+function syncSearchResultsFromInput() {
+    cancelSearchInputDebounce();
+    syncSearchResults();
+}
+
+function handleSearchInput() {
+    if (getActiveModuleId() !== "digesto") {
+        syncSearchResultsFromInput();
+        return;
+    }
+
+    cancelSearchInputDebounce();
+    searchInputDebounceTimer = window.setTimeout(() => {
+        searchInputDebounceTimer = null;
+        syncSearchResults();
+    }, DIGESTO_SEARCH_DEBOUNCE_MS);
+}
+
+function syncLoadedPanelState({ restoreOpen = true } = {}) {
+    refreshDynamicElements();
+    bindPanelEvents();
+    syncCollectionVisibility({ persist: false });
+    syncYearFilterVisibility({ persist: false });
+
+    if (restoreOpen) {
+        restoreOpenPanels();
+    }
+
+    if (restoreOpen || (searchInput?.value || "").trim()) {
+        syncSearchResults();
+    } else {
+        setSearchEmptyState({ query: "", hasResults: true, isComplete: true });
+    }
+}
+
+function scheduleLoadedPanelState() {
+    if (queuedLoadedPanelStateTimer !== null) {
+        return;
+    }
+
+    queuedLoadedPanelStateTimer = window.setTimeout(() => {
+        queuedLoadedPanelStateTimer = null;
+        syncLoadedPanelState({ restoreOpen: false });
+    }, DOCUMENT_LOAD_SYNC_INTERVAL_MS);
 }
 
 function getActiveModuleId() {
@@ -773,6 +835,10 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
     }, DOCUMENT_PANEL_ANIMATION_MS);
 }
 
+function isDocumentLoadCurrent(documentPanel, loadId) {
+    return documentPanel?.dataset.documentLoadId === loadId;
+}
+
 async function loadDocumentPanel(documentPanel) {
     if (!documentPanel || documentPanel.dataset.loaded === "true" || documentPanel.dataset.loading === "true") {
         return;
@@ -787,31 +853,102 @@ async function loadDocumentPanel(documentPanel) {
     }
 
     documentPanel.dataset.loading = "true";
+    const loadId = String(++activeDocumentLoadId);
+    documentPanel.dataset.documentLoadId = loadId;
+    const loadController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    documentPanel._loadController = loadController;
 
     try {
         const response = await fetch(
             `/api/modules/${encodeURIComponent(moduleId)}/documents/${encodeURIComponent(documentSlug)}`,
-            { headers: { Accept: "text/html" } },
+            {
+                headers: { Accept: "text/html" },
+                ...(loadController ? { signal: loadController.signal } : {}),
+            },
         );
+
+        if (!isDocumentLoadCurrent(documentPanel, loadId)) {
+            return;
+        }
 
         if (!response.ok) {
             throw new Error(`Failed to load document ${moduleId}:${documentSlug}`);
         }
 
-        linesContainer.innerHTML = await response.text();
-        documentPanel.dataset.loaded = "true";
+        linesContainer.innerHTML = "";
 
-        refreshDynamicElements();
-        bindPanelEvents();
-        syncCollectionVisibility({ persist: false });
-        syncYearFilterVisibility({ persist: false });
-        restoreOpenPanels();
-        syncSearchResults();
+        if (!response.body?.getReader) {
+            const html = (await response.text()).replaceAll(
+                DOCUMENT_LINE_STREAM_DELIMITER,
+                "",
+            );
+
+            if (!isDocumentLoadCurrent(documentPanel, loadId)) {
+                return;
+            }
+
+            linesContainer.innerHTML = html;
+            documentPanel.dataset.loaded = "true";
+            documentPanel.dataset.loading = "false";
+            syncLoadedPanelState();
+            return;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pendingHtml = "";
+
+        while (true) {
+            const { value, done } = await reader.read();
+
+            if (!isDocumentLoadCurrent(documentPanel, loadId)) {
+                if (typeof reader.cancel === "function") {
+                    await reader.cancel();
+                }
+                return;
+            }
+
+            pendingHtml += decoder.decode(value || new Uint8Array(), { stream: !done });
+
+            const parts = pendingHtml.split(DOCUMENT_LINE_STREAM_DELIMITER);
+            pendingHtml = parts.pop() || "";
+            const readyHtml = parts.filter(Boolean).join("");
+
+            if (readyHtml) {
+                linesContainer.insertAdjacentHTML("beforeend", readyHtml);
+                scheduleLoadedPanelState();
+            }
+
+            if (done) {
+                break;
+            }
+        }
+
+        if (pendingHtml) {
+            linesContainer.insertAdjacentHTML("beforeend", pendingHtml);
+        }
+
+        documentPanel.dataset.loaded = "true";
+        documentPanel.dataset.loading = "false";
+        syncLoadedPanelState();
     } catch (error) {
-        linesContainer.textContent = "Erro ao carregar documento.";
+        if (error?.name === "AbortError") {
+            return;
+        }
+
+        if (!linesContainer.children.length) {
+            linesContainer.textContent = "Erro ao carregar documento.";
+        }
         console.error(error);
     } finally {
-        documentPanel.dataset.loading = "false";
+        if (isDocumentLoadCurrent(documentPanel, loadId)) {
+            documentPanel.dataset.loading = "false";
+            delete documentPanel.dataset.documentLoadId;
+        }
+
+        if (documentPanel._loadController === loadController) {
+            delete documentPanel._loadController;
+        }
     }
 }
 
@@ -1721,6 +1858,165 @@ function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
     return addedContextPanels;
 }
 
+function closeImmediateSearchChildren(panel) {
+    const parentId = panel.dataset.panelId;
+
+    if (!parentId) {
+        return false;
+    }
+
+    const parentIndent = getPanelIndent(panel);
+    const childIndent = parentIndent + 1;
+    let nextPanel = panel.nextElementSibling;
+    let closedChild = false;
+
+    while (nextPanel) {
+        if (!nextPanel.classList.contains("panel")) {
+            nextPanel = nextPanel.nextElementSibling;
+            continue;
+        }
+
+        const nextIndent = getPanelIndent(nextPanel);
+
+        if (nextIndent <= parentIndent) {
+            break;
+        }
+
+        if (nextIndent === childIndent && nextPanel.dataset.searchRevealedByParent === parentId) {
+            closeImmediateSearchChildren(nextPanel);
+            nextPanel.classList.add("panel-search-hidden");
+            nextPanel.classList.remove("panel-search-context");
+            delete nextPanel.dataset.searchRevealedByParent;
+            closedChild = true;
+        }
+
+        nextPanel = nextPanel.nextElementSibling;
+    }
+
+    return closedChild;
+}
+
+function toggleImmediateSearchChildren(panel) {
+    const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+
+    if (!query || !panel.classList.contains("panel-search-context")) {
+        return false;
+    }
+
+    if (closeImmediateSearchChildren(panel)) {
+        return true;
+    }
+
+    const parentId = panel.dataset.panelId;
+    const parentIndent = getPanelIndent(panel);
+    const childIndent = parentIndent + 1;
+    let nextPanel = panel.nextElementSibling;
+    let revealedChild = false;
+
+    if (!parentId) {
+        return false;
+    }
+
+    while (nextPanel) {
+        if (!nextPanel.classList.contains("panel")) {
+            nextPanel = nextPanel.nextElementSibling;
+            continue;
+        }
+
+        const nextIndent = getPanelIndent(nextPanel);
+
+        if (nextIndent <= parentIndent) {
+            break;
+        }
+
+        if (nextIndent === childIndent && isPanelInActiveDocument(nextPanel)) {
+            const wasHidden = nextPanel.classList.contains("panel-search-hidden");
+
+            nextPanel.classList.remove("panel-search-hidden");
+
+            if (wasHidden && !getSearchableText(nextPanel.querySelector(".panel-header")).includes(query)) {
+                nextPanel.classList.add("panel-search-context");
+                nextPanel.dataset.searchRevealedByParent = parentId;
+            }
+
+            revealedChild = true;
+        }
+
+        nextPanel = nextPanel.nextElementSibling;
+    }
+
+    return revealedChild;
+}
+
+function hasHiddenImmediateSearchChildren(panel) {
+    const parentIndent = getPanelIndent(panel);
+    const childIndent = parentIndent + 1;
+    let nextPanel = panel.nextElementSibling;
+
+    while (nextPanel) {
+        if (!nextPanel.classList.contains("panel")) {
+            nextPanel = nextPanel.nextElementSibling;
+            continue;
+        }
+
+        const nextIndent = getPanelIndent(nextPanel);
+
+        if (nextIndent <= parentIndent) {
+            break;
+        }
+
+        if (
+            nextIndent === childIndent &&
+            isPanelInActiveDocument(nextPanel) &&
+            nextPanel.classList.contains("panel-search-hidden")
+        ) {
+            return true;
+        }
+
+        nextPanel = nextPanel.nextElementSibling;
+    }
+
+    return false;
+}
+
+function syncSearchChildIndicators() {
+    const query = (searchInput?.value || "").trim();
+
+    for (const panel of panels) {
+        panel.classList.toggle(
+            "panel-has-hidden-search-children",
+            Boolean(query) &&
+                !panel.classList.contains("panel-search-hidden") &&
+                isPanelInActiveDocument(panel) &&
+                hasHiddenImmediateSearchChildren(panel),
+        );
+    }
+}
+
+function hasLoadingActiveDocument(moduleId = getActiveModuleId()) {
+    return Array.from(documentPanels).some(
+        (documentPanel) =>
+            documentPanel.dataset.module === moduleId &&
+            documentPanel.classList.contains("document-active") &&
+            !documentPanel.hidden &&
+            documentPanel.dataset.loading === "true",
+    );
+}
+
+function setSearchEmptyState({ query, hasResults, isComplete }) {
+    const activeModuleId = getActiveModuleId();
+    const shouldShow = Boolean(query) &&
+        isComplete &&
+        !hasResults &&
+        !hasLoadingActiveDocument(activeModuleId);
+
+    for (const message of searchEmptyMessages) {
+        const isActive = message.dataset.moduleSearchEmpty === activeModuleId;
+
+        message.hidden = !isActive || !shouldShow;
+    }
+}
+
 function syncSearchResults() {
     activeSearchRunId += 1;
     cancelQueuedSearchFrame();
@@ -1734,8 +2030,12 @@ function syncSearchResults() {
     const contextPanels = new Set();
     const activePanels = Array.from(panels).filter((panel) => isPanelInActiveDocument(panel));
 
+    setSearchEmptyState({ query, hasResults: true, isComplete: false });
+
     for (const panel of panels) {
         panel.classList.remove("panel-search-context");
+        panel.classList.remove("panel-has-hidden-search-children");
+        delete panel.dataset.searchRevealedByParent;
 
         if (!isPanelInActiveDocument(panel)) {
             panel.classList.remove("panel-search-hidden");
@@ -1776,6 +2076,8 @@ function syncSearchResults() {
             }
         }
 
+        syncSearchChildIndicators();
+        setSearchEmptyState({ query, hasResults: true, isComplete: true });
         return;
     }
 
@@ -1867,7 +2169,15 @@ function syncSearchResults() {
 
         if (endIndex < activePanels.length) {
             queueSearchFrame(() => processSearchBatch(endIndex));
+        } else {
+            setSearchEmptyState({
+                query,
+                hasResults: matchingPanels.size > 0,
+                isComplete: true,
+            });
         }
+
+        syncSearchChildIndicators();
     }
 
     processSearchBatch(0);
@@ -2041,6 +2351,8 @@ function setActiveModule(moduleId, { persist = true, restoreState = true } = {})
         return;
     }
 
+    cancelSearchInputDebounce();
+
     for (const toggle of moduleToggles) {
         setPressedButtonState(toggle, toggle.dataset.moduleToggle === moduleId);
     }
@@ -2117,6 +2429,11 @@ function bindPanelEvents() {
             }
 
             const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+
+            if (toggleImmediateSearchChildren(panel)) {
+                syncSearchChildIndicators();
+                return;
+            }
 
             if (query && toggleSearchExcerpt(header, query)) {
                 return;
@@ -2229,12 +2546,14 @@ function bindYearFilterEvents() {
         const handleInput = (event) => {
             const { minYear, maxYear } = readRangeFromInputs(event);
 
+            filter.classList.add("is-dragging");
             setYearFilterRange(filter, minYear, maxYear, { persist: false });
         };
 
         const handleChange = (event) => {
             const { minYear, maxYear } = snapRangeToYears(readRangeFromInputs(event));
 
+            filter.classList.remove("is-dragging");
             setYearFilterRange(filter, minYear, maxYear);
             syncYearFilterVisibility();
         };
@@ -2246,6 +2565,63 @@ function bindYearFilterEvents() {
         filter.dataset.bound = "true";
     }
 }
+
+function cancelActiveDocumentLoads() {
+    for (const documentPanel of documentPanels) {
+        if (documentPanel.dataset.loading !== "true") {
+            continue;
+        }
+
+        if (typeof documentPanel._loadController?.abort === "function") {
+            documentPanel._loadController.abort();
+        }
+
+        documentPanel.dataset.loading = "false";
+        delete documentPanel.dataset.documentLoadId;
+        delete documentPanel._loadController;
+    }
+}
+
+function restorePageStateAfterResume() {
+    cancelActiveDocumentLoads();
+    refreshDynamicElements();
+    bindPanelEvents();
+
+    const activeModuleId = getActiveModuleId();
+    const activeWindow = Array.from(moduleWindows).find(
+        (moduleWindow) => moduleWindow.dataset.moduleWindow === activeModuleId,
+    );
+
+    if (!activeModuleId || !activeWindow || activeWindow.hidden) {
+        restoreActiveModule();
+        return;
+    }
+
+    syncDocumentVisibility({ persist: false, animate: false });
+    syncCollectionVisibility({ persist: false });
+    syncYearFilterVisibility({ persist: false });
+    restoreOpenPanels();
+    syncSearchResults();
+    updateMenuPush();
+}
+
+window.addEventListener("pagehide", cancelActiveDocumentLoads);
+
+window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) {
+        return;
+    }
+
+    restorePageStateAfterResume();
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") {
+        return;
+    }
+
+    restorePageStateAfterResume();
+});
 
 window.addEventListener("resize", () => {
     updateMenuPush();
@@ -2338,7 +2714,7 @@ if (nightModeToggle) {
 }
 
 if (searchInput) {
-    searchInput.addEventListener("input", syncSearchResults);
+    searchInput.addEventListener("input", handleSearchInput);
 }
 
 if (searchCommentsToggle) {
