@@ -1,9 +1,8 @@
 import json
 import re
-from functools import lru_cache
 from pathlib import Path
 
-from flask import Flask, Response, abort, render_template, stream_with_context
+from flask import Flask, render_template
 from markupsafe import Markup, escape
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -17,7 +16,6 @@ INLINE_MARKDOWN_TAGS = {
     "__": "em",
     "~~": "s",
 }
-DOCUMENT_LINE_STREAM_DELIMITER = "<!--CATENA-LINE-END-->"
 
 
 @app.template_filter("inline_markdown")
@@ -225,56 +223,24 @@ def iter_line_items(raw_lines, comments, metadata_line_index=None):
         pending_line_metadata = None
 
 
+def compute_line_children(lines):
+    for index, line in enumerate(lines):
+        line_indent = line["indent"]
+        has_children = False
+
+        for later_line in lines[index + 1:]:
+            if later_line["indent"] <= line_indent:
+                break
+            if later_line["indent"] > line_indent:
+                has_children = True
+
+        line["has_children"] = has_children
+
+    return lines
+
+
 def parse_lines(raw_lines, comments, metadata_line_index=None):
-    return list(iter_line_items(raw_lines, comments, metadata_line_index))
-
-
-def iter_document_line_items(path, comments):
-    with path.open("r", encoding="utf-8") as f:
-        yield from iter_line_items(f, comments)
-
-
-def scan_document_summary(path):
-    collection_names = []
-    year_counts = {}
-    pending_line_metadata = None
-    last_non_empty_line = ""
-
-    with path.open("r", encoding="utf-8") as f:
-        for raw_line in f:
-            line = raw_line.rstrip("\n")
-
-            if not line.strip():
-                continue
-
-            last_non_empty_line = line.strip()
-            line_metadata = parse_line_metadata(line)
-
-            if line_metadata is not None:
-                pending_line_metadata = line_metadata
-                continue
-
-            if parse_json_metadata_line(line) is not None:
-                pending_line_metadata = None
-                continue
-
-            for collection in metadata_collections(pending_line_metadata):
-                if collection not in collection_names:
-                    collection_names.append(collection)
-
-            year = metadata_year(pending_line_metadata)
-
-            if year is not None:
-                year_counts[year] = year_counts.get(year, 0) + 1
-
-            pending_line_metadata = None
-
-    metadata = parse_json_metadata_line(last_non_empty_line)
-
-    if not isinstance(metadata, (dict, list)):
-        metadata = {}
-
-    return metadata, collection_names, year_counts
+    return compute_line_children(list(iter_line_items(raw_lines, comments, metadata_line_index)))
 
 
 def collect_line_collections(raw_lines, metadata_line_index=None):
@@ -414,58 +380,7 @@ def load_document(module_dir, path):
     }, raw_lines, raw_comments, metadata_line_index
 
 
-def module_cache_key(module_dir):
-    entries = []
-
-    for path in sorted(module_dir.glob("*.md"), key=lambda item: item.stem.lower()):
-        comment_path = module_dir / f"comments.{path.stem}.json"
-        entries.append((
-            path.name,
-            path.stat().st_mtime_ns,
-            comment_path.stat().st_mtime_ns if comment_path.exists() else 0,
-        ))
-
-    return tuple(entries)
-
-
-@lru_cache(maxsize=32)
-def load_module_summary(module_dir_name, cache_key):
-    module_dir = base_files_DIR / module_dir_name
-    documents = []
-    collection_names = []
-    year_counts = {}
-
-    for path in sorted(module_dir.glob("*.md"), key=lambda item: item.stem.lower()):
-        metadata, line_collections, line_year_counts = scan_document_summary(path)
-        raw_comments, _ = load_comments(module_dir, path.stem)
-
-        for collection in line_collections:
-            if collection not in collection_names:
-                collection_names.append(collection)
-
-        for year, count in line_year_counts.items():
-            year_counts[year] = year_counts.get(year, 0) + count
-
-        for item in raw_comments:
-            collection = item.get("collection", "Uncategorized")
-
-            if collection not in collection_names:
-                collection_names.append(collection)
-
-        document = {
-            "slug": path.stem,
-            "name": metadata_name(metadata, path.stem),
-        }
-
-        documents.append(document)
-
-    return documents, collection_names, build_year_filter(year_counts)
-
-
-def load_module(module_dir, include_lines=False):
-    if not include_lines:
-        return load_module_summary(module_dir.name, module_cache_key(module_dir))
-
+def load_module(module_dir):
     documents = []
     collection_names = []
     year_counts = {}
@@ -515,72 +430,10 @@ def load_modules():
     return modules
 
 
-def get_document_path(module_slug, document_slug):
-    module_dir = base_files_DIR / module_slug
-    path = module_dir / f"{document_slug}.md"
-
-    if not module_dir.is_dir() or not path.is_file():
-        abort(404)
-
-    return module_dir, path
-
-
-def comments_mtime(module_dir, document_slug):
-    path = module_dir / f"comments.{document_slug}.json"
-
-    return path.stat().st_mtime_ns if path.exists() else 0
-
-
-def template_mtime(template_name):
-    path = PROJECT_DIR / (app.template_folder or "templates") / template_name
-
-    return path.stat().st_mtime_ns if path.exists() else 0
-
-
-@lru_cache(maxsize=64)
-def render_document_lines(
-    module_slug,
-    document_slug,
-    document_mtime,
-    document_comments_mtime,
-    document_lines_template_mtime,
-):
-    module_dir, path = get_document_path(module_slug, document_slug)
-    document, _, _, _ = load_document(module_dir, path)
-
-    return render_template("_document_lines.html", document=document, module_slug=module_slug)
-
-
-def stream_document_lines(module_slug, document_slug):
-    module_dir, path = get_document_path(module_slug, document_slug)
-    _, comments = load_comments(module_dir, path.stem)
-    document = {
-        "slug": path.stem,
-        "name": path.stem,
-    }
-
-    for line in iter_document_line_items(path, comments):
-        yield render_template(
-            "_document_line.html",
-            document=document,
-            line=line,
-            module_slug=module_slug,
-        )
-        yield DOCUMENT_LINE_STREAM_DELIMITER
-
-
 @app.route("/")
 def home():
     modules = load_modules()
     return render_template("index.html", modules=modules)
-
-
-@app.route("/api/modules/<module_slug>/documents/<document_slug>")
-def document_lines(module_slug, document_slug):
-    return Response(
-        stream_with_context(stream_document_lines(module_slug, document_slug)),
-        mimetype="text/html",
-    )
 
 
 if __name__ == "__main__":

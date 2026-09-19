@@ -233,19 +233,14 @@
           Selecione um documento para visualizar.
         </p>
 
-        <p class="search-empty-message" data-module-search-empty="{{ module.slug }}" hidden>
-          Nenhum resultado encontrado.
-        </p>
-
         <div class="documents-grid" data-module-documents="{{ module.slug }}">
           {% for document in module.documents %}
             {% set document_id = module.slug ~ ':' ~ document.slug %}
+            {% set module_slug = module.slug %}
             <section
               class="document-panel box paper{% if loop.first %} document-active{% endif %}"
               data-module="{{ module.slug }}"
               data-document-id="{{ document_id }}"
-              data-document-slug="{{ document.slug }}"
-              data-loaded="false"
               aria-labelledby="document-title-{{ module.slug }}-{{ loop.index }}"
               {% if not loop.first %}hidden{% endif %}
             >
@@ -253,7 +248,9 @@
                 <h2 id="document-title-{{ module.slug }}-{{ loop.index }}">{{ document.name }}</h2>
               </header>
 
-              <div class="document-lines" data-document-lines="{{ document_id }}"></div>
+              <div class="document-lines" data-document-lines="{{ document_id }}">
+                {% include "_document_lines.html" %}
+              </div>
             </section>
           {% endfor %}
         </div>

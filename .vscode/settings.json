@@ -1,3 +1,13 @@
 {
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "chat.tools.terminal.autoApprove": {
+        "/^cd /Users/samkultz/Library/Mobile\\\\ Documents/com~apple~CloudDocs/PycharmProjects/catena && python3 - <<'PY'\nfrom app import app\nwith app\\.app_context\\(\\):\n    html = app\\.test_client\\(\\)\\.get\\('/'\\)\\.data\\.decode\\('utf-8'\\)\nstart = html\\.find\\('data-module-window=\"polity\"'\\)\nprint\\(start\\)\nprint\\(html\\[start:start\\+800\\]\\)\nPY$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cd /Users/samkultz/Library/Mobile\\\\ Documents/com~apple~CloudDocs/PycharmProjects/catena && python3 - <<'PY'\nfrom app import app\nwith app\\.app_context\\(\\):\n    html = app\\.test_client\\(\\)\\.get\\('/'\\)\\.data\\.decode\\('utf-8'\\)\nstart = html\\.find\\('data-module-window=\"polity\"'\\)\nend = html\\.find\\('data-module-window=\"', start\\+1\\)\nif end == -1:\n    end = len\\(html\\)\nsnippet = html\\[start:end\\]\n# Find first panel in polity\npanel_pos = snippet\\.find\\('<div\\\\n  class=\"panel'\\)\nprint\\('panel_pos', panel_pos\\)\nif panel_pos != -1:\n    print\\(snippet\\[panel_pos:panel_pos\\+1000\\]\\)\nPY$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
 }

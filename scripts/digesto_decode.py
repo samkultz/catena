@@ -1,9 +1,11 @@
 import json
 from utils.decode_string import decode_string
-def digesto_decode():
-    path = '/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto_response.txt'
-    # out_path = '/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto_response_decoded.txt'
-    out_path = path
+def digesto_decode(path=None, out_path=None):
+    if path is None:
+        path = '/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto_response.txt'
+    if out_path is None:
+        # out_path = '/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto_response_decoded.txt'
+        out_path = path
 
     with open(path, 'r') as f:
         data = json.load(f)

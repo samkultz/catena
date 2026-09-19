@@ -706,7 +706,7 @@ body.menu-closing .menu-backdrop {
     border-left: 1px solid #d7a84a;
 }
 
-.panel.panel-has-hidden-search-children > .panel-header {
+.panel:not(.open).panel-has-hidden-search-children > .panel-header {
     border-right: 1px solid #8a5a2b;
 }
 
@@ -1072,7 +1072,7 @@ body.simple-graphics .panel.panel-has-visible-comments > .panel-header {
     border-left: 1px solid var(--simple-line-comment-border);
 }
 
-body.simple-graphics .panel.panel-has-hidden-search-children > .panel-header {
+body.simple-graphics .panel:not(.open).panel-has-hidden-search-children > .panel-header {
     border-right: 1px solid #8a5a2b;
 }
 

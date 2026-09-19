@@ -1,4 +1,5 @@
-PREÂMBULO:     Em nome do Pai, e do Filho, e do Espírito Santo, nós, legítimos representantes da Igreja Presbiteriana do Brasil, reunidos em Supremo Concílio, no ano de 1951, investidos de toda a autoridade para cumprir as resoluções das legislaturas de 1946 e de 1950, com toda a confiança na bênção de Deus, nosso Pai, e visando exercer a justiça, manter a paz, sustentar a disciplina, preservar a unidade e promover a edificação da igreja de Cristo, decretamos e promulgamos, para glória de Deus Altíssimo, o seguinte Código de Disciplina. 
+PREÂMBULO:
+    Em nome do Pai, e do Filho, e do Espírito Santo, nós, legítimos representantes da Igreja Presbiteriana do Brasil, reunidos em Supremo Concílio, no ano de 1951, investidos de toda a autoridade para cumprir as resoluções das legislaturas de 1946 e de 1950, com toda a confiança na bênção de Deus, nosso Pai, e visando exercer a justiça, manter a paz, sustentar a disciplina, preservar a unidade e promover a edificação da igreja de Cristo, decretamos e promulgamos, para glória de Deus Altíssimo, o seguinte Código de Disciplina. 
 CAPÍTULO  I: NATUREZA E FINALIDADE: 
 	Art. 1º. A igreja reconhece o foro íntimo da consciência, que escapa à sua jurisdição, e da qual só Deus é Juiz; mas reconhece também o foro externo que está sujeito à sua vigilância e observação.
 	Art. 2º. Disciplina eclesiástica é o exercício da jurisdição espiritual da igreja sobre seus membros, aplicada de acordo com a Palavra de Deus.
@@ -227,7 +228,7 @@ CAPÍTULO  VI: PROCESSO
             c) dar as certidões autorizadas pelo Presidente, uma vez pagas pelo interessado as despesas;
             d) dar às partes ciência de prazo, de despachos e sentenças, fazer citações, notificações e intimações, de tudo lavrando os termos e certidões nos autos. 
     Seção 7ª - Das Citações:
-Art. 84. A citação é a chamada do acusado ao tribunal para em hora, data e lugar determinados, ser interrogado, defender-se e acompanhar o processo até final, sob pena de ser julgado à revelia.
+        Art. 84. A citação é a chamada do acusado ao tribunal para em hora, data e lugar determinados, ser interrogado, defender-se e acompanhar o processo até final, sob pena de ser julgado à revelia.
         Art. 85. A citação será feita por escrito e com antecedência, a fim de que haja tempo para o acusado comparecer.
             Parágrafo único. O tempo marcado para o comparecimento do acusado não deverá ser menor de quarenta e oito horas, e, para fixá- lo, tomar-se-á em consideração a distância da sua residência, ocupação e outras circunstâncias.
         Art. 86. O mandado de citação será subscrito pelo Secretário e assinado pelo Presidente e conterá:

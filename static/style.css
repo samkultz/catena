@@ -640,7 +640,7 @@ body.menu-closing .menu-backdrop {
     border-left: 1px solid #d7a84a;
 }
 
-.panel.panel-has-hidden-search-children > .panel-header {
+.panel:not(.open).panel-has-hidden-search-children > .panel-header {
     border-right: 1px solid #8a5a2b;
 }
 

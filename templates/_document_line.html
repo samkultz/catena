@@ -8,6 +8,8 @@
   {% if line.year is not none %}data-year="{{ line.year }}"{% endif %}
   style="margin-left: {{ line.indent * 20 }}px;"
 >
+  {% set has_children = line.has_children %}
+
   <button
     class="panel-copy-button"
     type="button"
@@ -15,7 +17,7 @@
   ></button>
   <div
     class="panel-header paper"
-    {% if line.comments %}
+    {% if line.comments or has_children %}
       role="button"
       tabindex="0"
       aria-expanded="false"
@@ -23,6 +25,7 @@
       aria-disabled="true"
     {% endif %}
     data-header-markdown="{{ line.header_text }}"
+    data-search-text="{{ line.search_text }}"
   >{{- line.text | inline_markdown -}}</div>
 
   {% if line.comments %}
