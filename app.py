@@ -98,18 +98,6 @@ def search_result_header(text):
     return text[:second_marker_index + 2].strip()
 
 
-def parse_line_metadata(line):
-    try:
-        metadata = json.loads(line.strip())
-    except json.JSONDecodeError:
-        return None
-
-    if not isinstance(metadata, dict):
-        return None
-
-    return metadata
-
-
 def parse_json_metadata_line(line):
     try:
         return json.loads(line.strip())
@@ -157,11 +145,13 @@ def line_item(line_number, raw_line, comments, pending_line_metadata):
     collections = metadata_collections(pending_line_metadata)
     year = metadata_year(pending_line_metadata)
 
+    text = expanded.strip()
+    header = search_result_header(text)
+
     return {
         "line_number": line_number,
-        "text": expanded.strip(),
-        "search_text": expanded.strip().lower(),
-        "header_text": search_result_header(normalized.strip()),
+        "text": text,
+        "header_text": header if header != text else "",
         "indent": indent,
         "metadata": pending_line_metadata or {},
         "collection": collections[0] if collections else None,
@@ -209,13 +199,13 @@ def iter_line_items(raw_lines, comments, metadata_line_index=None):
         if not line.strip():
             continue
 
-        line_metadata = parse_line_metadata(line)
+        line_metadata = parse_json_metadata_line(line)
 
-        if line_metadata is not None:
+        if isinstance(line_metadata, dict):
             pending_line_metadata = line_metadata
             continue
 
-        if parse_json_metadata_line(line) is not None:
+        if line_metadata is not None:
             pending_line_metadata = None
             continue
 
@@ -225,79 +215,14 @@ def iter_line_items(raw_lines, comments, metadata_line_index=None):
 
 def compute_line_children(lines):
     for index, line in enumerate(lines):
-        line_indent = line["indent"]
-        has_children = False
-
-        for later_line in lines[index + 1:]:
-            if later_line["indent"] <= line_indent:
-                break
-            if later_line["indent"] > line_indent:
-                has_children = True
-
-        line["has_children"] = has_children
-
+        line["has_children"] = (
+            index + 1 < len(lines) and lines[index + 1]["indent"] > line["indent"]
+        )
     return lines
 
 
 def parse_lines(raw_lines, comments, metadata_line_index=None):
     return compute_line_children(list(iter_line_items(raw_lines, comments, metadata_line_index)))
-
-
-def collect_line_collections(raw_lines, metadata_line_index=None):
-    collections = []
-    pending_line_metadata = None
-
-    for n, raw_line in enumerate(raw_lines, start=1):
-        if metadata_line_index is not None and n == metadata_line_index + 1:
-            continue
-
-        line = raw_line.rstrip("\n")
-
-        if not line.strip():
-            continue
-
-        line_metadata = parse_line_metadata(line)
-
-        if line_metadata is not None:
-            pending_line_metadata = line_metadata
-            continue
-
-        for collection in metadata_collections(pending_line_metadata):
-            if collection not in collections:
-                collections.append(collection)
-
-        pending_line_metadata = None
-
-    return collections
-
-
-def collect_line_years(raw_lines, metadata_line_index=None):
-    years = []
-    pending_line_metadata = None
-
-    for n, raw_line in enumerate(raw_lines, start=1):
-        if metadata_line_index is not None and n == metadata_line_index + 1:
-            continue
-
-        line = raw_line.rstrip("\n")
-
-        if not line.strip():
-            continue
-
-        line_metadata = parse_line_metadata(line)
-
-        if line_metadata is not None:
-            pending_line_metadata = line_metadata
-            continue
-
-        year = metadata_year(pending_line_metadata)
-
-        if year is not None:
-            years.append(year)
-
-        pending_line_metadata = None
-
-    return years
 
 
 def smooth_area_path(points):
@@ -377,7 +302,7 @@ def load_document(module_dir, path):
         "slug": path.stem,
         "name": metadata_name(metadata, path.stem),
         "lines": parse_lines(raw_lines, comments, metadata_line_index),
-    }, raw_lines, raw_comments, metadata_line_index
+    }, raw_comments
 
 
 def load_module(module_dir):
@@ -386,14 +311,15 @@ def load_module(module_dir):
     year_counts = {}
 
     for path in sorted(module_dir.glob("*.md"), key=lambda item: item.stem.lower()):
-        document, raw_lines, raw_comments, metadata_line_index = load_document(module_dir, path)
+        document, raw_comments = load_document(module_dir, path)
 
-        for collection in collect_line_collections(raw_lines, metadata_line_index):
-            if collection not in collection_names:
-                collection_names.append(collection)
-
-        for year in collect_line_years(raw_lines, metadata_line_index):
-            year_counts[year] = year_counts.get(year, 0) + 1
+        for line in document["lines"]:
+            for collection in line["collections"]:
+                if collection not in collection_names:
+                    collection_names.append(collection)
+            year = line["year"]
+            if year is not None:
+                year_counts[year] = year_counts.get(year, 0) + 1
 
         for item in raw_comments:
             collection = item.get("collection", "Uncategorized")

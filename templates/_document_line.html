@@ -1,5 +1,5 @@
 <div
-  class="panel{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
+  class="panel panel-search-hidden{% if line.comments %} panel-has-comments panel-has-visible-comments{% else %} panel-empty{% endif %}"
   data-module="{{ module_slug }}"
   data-panel-id="{{ module_slug }}:{{ document.slug }}:{{ line.line_number }}"
   data-indent="{{ line.indent }}"
@@ -24,8 +24,7 @@
     {% else %}
       aria-disabled="true"
     {% endif %}
-    data-header-markdown="{{ line.header_text }}"
-    data-search-text="{{ line.search_text }}"
+    {% if line.header_text %}data-header-markdown="{{ line.header_text }}"{% endif %}
   >{{- line.text | inline_markdown -}}</div>
 
   {% if line.comments %}
@@ -36,7 +35,6 @@
             class="comment-item"
             data-module="{{ module_slug }}"
             data-collection="{{ comment.collection }}"
-            data-search-text="{{ comment.comment | lower }}"
           >
             <span class="comment-meta">{{ comment.collection }}</span>
             <span class="comment-text">{{- comment.comment | inline_markdown -}}</span>

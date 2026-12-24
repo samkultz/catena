@@ -1,7 +1,7 @@
 from unidecode import unidecode
 import re, json
 
-digesto_txt_path = '/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto_response.txt'
+digesto_txt_path = '/Users/samkultz/Coding/catena/utils/base_files/digesto/2026.09.23 digesto.txt'
 digesto_txt = open(digesto_txt_path, 'r').read()
 digesto_json = json.loads(digesto_txt)
 writing = True
@@ -9,7 +9,7 @@ writing = True
 docs_before_1950 = 0
 docs = 0
 
-if writing: md_file = open('/Users/samkultz/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/catena/utils/base_files/digesto/digesto.md', 'w')
+if writing: md_file = open('/Users/samkultz/Coding/catena/utils/base_files/digesto/digesto.md', 'w')
 else: md_file = None
 
 def classificar_ementa(ementa):
@@ -124,4 +124,4 @@ if writing: md_file.close()
 
 
 from digesto_decode import digesto_decode
-digesto_decode()
+digesto_decode(digesto_txt_path)

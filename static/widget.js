@@ -34,18 +34,48 @@ const DOCUMENT_REORDER_ANIMATION_MS = 1500;
 const DOCUMENT_PANEL_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_REORDER_MS = DOCUMENT_REORDER_ANIMATION_MS;
 const DOCUMENT_TOGGLE_DRAG_THRESHOLD = 6;
-const SEARCH_PANEL_BATCH_SIZE = 60;
-const SEARCH_EXCERPT_WORD_LIMIT = 50;
-const SEARCH_EXCERPT_MATCH_WORD_POSITION = 24;
+const SEARCH_RESULTS_PER_FRAME = 10;
+const SEARCH_WORK_BUDGET_MS = 8;
+const SEARCH_RESULTS_PAGE_SIZE = 100;
+const DIGESTO_INITIAL_PAGE_SIZE = 100;
 const SEARCH_INPUT_DEBOUNCE_MS = 450;
-const headerHighlightTargets = document.querySelectorAll(".panel-header");
-const commentHighlightTargets = document.querySelectorAll(".comment-meta, .comment-text");
 let draggedDocumentToggle = null;
 let documentToggleDragState = null;
 let suppressDocumentToggleClick = false;
+const searchIndexes = new WeakMap();
+const panelTree = new Map();
+const panelsByDocument = new Map();
 let activeSearchRunId = 0;
+let renderedSearchQuery = "";
 let queuedSearchFrame = null;
 let searchInputDebounceTimer = null;
+let loadNextSearchPage = null;
+const searchMoreButton = document.createElement("button");
+searchMoreButton.id = "search-more-results";
+searchMoreButton.type = "button";
+searchMoreButton.className = "document-toggle paper";
+searchMoreButton.textContent = "Mostrar mais resultados";
+searchMoreButton.hidden = true;
+searchMoreButton.addEventListener("click", () => loadNextSearchPage?.());
+const searchPageObserver = typeof IntersectionObserver !== "undefined"
+    ? new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) maybeLoadMoreSearchResults();
+    }, { rootMargin: "300px" })
+    : null;
+
+function maybeLoadMoreSearchResults() {
+    if (!loadNextSearchPage || searchMoreButton.hidden || searchMoreButton.disabled) return;
+    const bounds = searchMoreButton.getBoundingClientRect();
+    if (bounds.bottom > 0 && bounds.top <= window.innerHeight + 300) loadNextSearchPage();
+}
+
+function cancelSearchPagination() {
+    loadNextSearchPage = null;
+    searchMoreButton.hidden = true;
+    searchPageObserver?.disconnect();
+}
+
+window.addEventListener("scroll", maybeLoadMoreSearchResults, { passive: true });
 const panelBodyObserver = typeof ResizeObserver !== "undefined"
     ? new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -112,6 +142,9 @@ function cancelSearchInputDebounce() {
 
 function scheduleSearchResultsFromInput() {
     cancelSearchInputDebounce();
+    activeSearchRunId += 1;
+    cancelQueuedSearchFrame();
+    cancelSearchPagination();
     searchInputDebounceTimer = window.setTimeout(() => {
         searchInputDebounceTimer = null;
         syncSearchResults();
@@ -140,7 +173,8 @@ function getScopedStorageKey(key, moduleId = getActiveModuleId()) {
 }
 
 function isAnimationsDisabled() {
-    return document.body.classList.contains("animations-disabled");
+    return document.body.classList.contains("animations-disabled") ||
+        document.body.classList.contains("search-updating");
 }
 
 function syncThemeStylesheet() {
@@ -446,12 +480,6 @@ function isDocumentActive(documentPanel) {
         documentPanel.classList.contains("document-active") &&
         !documentPanel.hidden,
     );
-}
-
-function isPanelInActiveDocument(panel) {
-    return isDocumentActive(panel.closest(".document-panel")) &&
-        panel.dataset.collectionVisible !== "false" &&
-        panel.dataset.yearVisible !== "false";
 }
 
 function persistActiveDocuments() {
@@ -809,7 +837,7 @@ function hideDocumentPanel(documentPanel, { animate = true } = {}) {
     }, DOCUMENT_PANEL_ANIMATION_MS);
 }
 
-function syncDocumentVisibility({ persist = true, animate = true } = {}) {
+function syncDocumentVisibility({ persist = true, animate = true, search = true } = {}) {
     const activeModuleId = getActiveModuleId();
     const activeDocumentIds = new Set(ensureActiveDocumentSelection());
 
@@ -838,7 +866,7 @@ function syncDocumentVisibility({ persist = true, animate = true } = {}) {
         persistActiveDocuments();
     }
 
-    syncSearchResults();
+    if (search) syncSearchResults();
 }
 
 function updateMenuPush() {
@@ -852,15 +880,12 @@ function updateMenuPush() {
     document.body.style.setProperty("--menu-open-shift", `${shift}px`);
 }
 
-function escapeRegExp(text) {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function getSearchableText(element) {
-    if (!element) {
-        return "";
+function getElementMatches(element, query) {
+    if (!element) return [];
+    if (!searchIndexes.has(element)) {
+        searchIndexes.set(element, CatenaSearch.createIndex(getOriginalText(element)));
     }
-    return (element.dataset.searchText ?? element.dataset.originalText ?? element.textContent ?? "").toLocaleLowerCase();
+    return CatenaSearch.findMatches(searchIndexes.get(element), query);
 }
 
 function getOpenPanelIds() {
@@ -967,70 +992,48 @@ function renderInlineMarkdownToElement(element, text) {
 }
 
 function highlightTextNodes(element, query) {
-    const regex = new RegExp(escapeRegExp(query), "gi");
+    const matches = CatenaSearch.findMatches(CatenaSearch.createIndex(element.textContent), query);
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    const textNodes = [];
-
+    const nodes = [];
+    let offset = 0;
     while (walker.nextNode()) {
-        textNodes.push(walker.currentNode);
+        const node = walker.currentNode;
+        nodes.push({ node, start: offset });
+        offset += node.nodeValue.length;
     }
-
-    for (const textNode of textNodes) {
-        const text = textNode.nodeValue ?? "";
-
-        if (!regex.test(text)) {
-            regex.lastIndex = 0;
-            continue;
-        }
-
-        regex.lastIndex = 0;
+    for (const { node, start } of nodes) {
+        const text = node.nodeValue;
+        const ranges = matches.filter((match) => match.end > start && match.start < start + text.length);
+        if (!ranges.length) continue;
         const fragment = document.createDocumentFragment();
-        let lastIndex = 0;
-
-        for (const match of text.matchAll(regex)) {
-            const matchIndex = match.index ?? 0;
-            const matchText = match[0];
-
-            fragment.append(document.createTextNode(text.slice(lastIndex, matchIndex)));
-
+        let cursor = 0;
+        for (const match of ranges) {
+            const from = Math.max(0, match.start - start);
+            const to = Math.min(text.length, match.end - start);
+            fragment.append(document.createTextNode(text.slice(cursor, from)));
             const highlight = document.createElement("span");
             highlight.className = "search-underline";
-            highlight.textContent = matchText;
+            highlight.textContent = text.slice(from, to);
             fragment.append(highlight);
-
-            lastIndex = matchIndex + matchText.length;
+            cursor = to;
         }
-
-        fragment.append(document.createTextNode(text.slice(lastIndex)));
-        textNode.replaceWith(fragment);
+        fragment.append(document.createTextNode(text.slice(cursor)));
+        node.replaceWith(fragment);
     }
 }
 
-function applyHighlight(element, query, { preserveCurrent = false } = {}) {
+function replaceChangedContent(element, rendered) {
+    if (element.innerHTML !== rendered.innerHTML) {
+        element.replaceChildren(...rendered.childNodes);
+    }
+}
+
+function applyHighlight(element, query) {
     rememberOriginalContent(element);
-
-    if (!preserveCurrent) {
-        restoreOriginalContent(element);
-    }
-
-    if (!query) {
-        restoreOriginalContent(element);
-        element.dataset.searchExcerpt = "false";
-        element.dataset.searchExpanded = "false";
-        return;
-    }
-
-    highlightTextNodes(element, query);
-}
-
-function applySearchHighlights(query, includeComments) {
-    for (const target of headerHighlightTargets) {
-        applyHighlight(target, query);
-    }
-
-    for (const target of commentHighlightTargets) {
-        applyHighlight(target, includeComments ? query : "");
-    }
+    const rendered = document.createElement("div");
+    rendered.innerHTML = element.dataset.originalHtml;
+    if (query) highlightTextNodes(rendered, query);
+    replaceChangedContent(element, rendered);
 }
 
 function getOriginalText(element) {
@@ -1055,122 +1058,47 @@ function rememberOriginalContent(element) {
     }
 }
 
-function restoreOriginalContent(element) {
-    if (!element || !("originalHtml" in element.dataset)) {
-        return;
-    }
-
-    element.innerHTML = element.dataset.originalHtml;
-}
-
-function getWordsWithPositions(text) {
-    return Array.from(text.matchAll(/\S+/g), (match) => ({
-        text: match[0],
-        start: match.index ?? 0,
-        end: (match.index ?? 0) + match[0].length,
-    }));
-}
-
-function getMatchIndexes(text, query) {
-    const indexes = [];
-
-    if (!query) {
-        return indexes;
-    }
-
-    const normalizedText = text.toLocaleLowerCase();
-    let searchIndex = 0;
-
-    while (searchIndex < normalizedText.length) {
-        const matchIndex = normalizedText.indexOf(query, searchIndex);
-
-        if (matchIndex < 0) {
-            break;
+function appendTextRange(source, target, start, end) {
+    const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let offset = 0;
+    let started = false;
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const nextOffset = offset + node.nodeValue.length;
+        if (!started && start < nextOffset) {
+            range.setStart(node, Math.max(0, start - offset));
+            started = true;
         }
-
-        indexes.push(matchIndex);
-        searchIndex = matchIndex + Math.max(query.length, 1);
+        if (started && end <= nextOffset) {
+            range.setEnd(node, end - offset);
+            let fragment = range.cloneContents();
+            let ancestor = range.commonAncestorContainer;
+            if (ancestor.nodeType === Node.TEXT_NODE) ancestor = ancestor.parentNode;
+            while (ancestor !== source) {
+                const wrapper = ancestor.cloneNode(false);
+                wrapper.append(fragment);
+                fragment = wrapper;
+                ancestor = ancestor.parentNode;
+            }
+            target.append(fragment);
+            return;
+        }
+        offset = nextOffset;
     }
-
-    return indexes;
 }
 
-function getSearchExcerpts(text, query, { afterIndex = 0 } = {}) {
-    const words = getWordsWithPositions(text);
-
-    if (!query || words.length <= SEARCH_EXCERPT_WORD_LIMIT) {
-        return [];
-    }
-
-    const seenExcerpts = new Set();
-
-    return getMatchIndexes(text, query)
-        .filter((matchIndex) => matchIndex >= afterIndex)
-        .map((matchIndex) => {
-            const matchWordIndex = words.findIndex(
-                (word) => matchIndex >= word.start && matchIndex < word.end,
-            );
-
-            if (matchWordIndex < 0) {
-                return null;
-            }
-
-            const maxStartIndex = Math.max(0, words.length - SEARCH_EXCERPT_WORD_LIMIT);
-            const startIndex = Math.max(
-                0,
-                Math.min(matchWordIndex - SEARCH_EXCERPT_MATCH_WORD_POSITION, maxStartIndex),
-            );
-            const endIndex = Math.min(words.length - 1, startIndex + SEARCH_EXCERPT_WORD_LIMIT - 1);
-
-            const excerpt = {
-                text: text.slice(words[startIndex].start, words[endIndex].end),
-                hasPrefix: startIndex > 0,
-                hasSuffix: endIndex < words.length - 1,
-            };
-
-            const key = `${excerpt.hasPrefix}:${excerpt.text}:${excerpt.hasSuffix}`;
-
-            if (seenExcerpts.has(key)) {
-                return null;
-            }
-
-            seenExcerpts.add(key);
-            return excerpt;
-        })
-        .filter(Boolean);
-}
-
-function getSearchResultHeader(text) {
-    const firstLineBreakIndex = text.indexOf("\n");
-
-    if (firstLineBreakIndex >= 0) {
-        return {
-            text: text.slice(0, firstLineBreakIndex).trim(),
-            endIndex: firstLineBreakIndex + 1,
-        };
-    }
-
-    const firstMarkerIndex = text.indexOf("**");
-
-    if (firstMarkerIndex < 0) {
-        return { text: text.trim(), endIndex: text.length };
-    }
-
-    const secondMarkerIndex = text.indexOf("**", firstMarkerIndex + 2);
-
-    if (secondMarkerIndex < 0) {
-        return { text: text.trim(), endIndex: text.length };
-    }
-
-    const endIndex = secondMarkerIndex + 2;
-
-    return {
-        text: text.slice(0, endIndex).trim(),
-        endIndex,
-    };
+function clearHeaderHeightAnimation(header) {
+    if (!header?._heightAnimationTimer) return;
+    window.clearTimeout(header._heightAnimationTimer);
+    delete header._heightAnimationTimer;
+    header.style.maxHeight = "";
+    header.style.overflow = "";
+    header.style.transition = "";
 }
 
 function animateHeaderHeight(header, updateContent) {
+    clearHeaderHeightAnimation(header);
     if (!header || document.body.classList.contains("animations-disabled")) {
         updateContent();
         return;
@@ -1187,62 +1115,47 @@ function animateHeaderHeight(header, updateContent) {
     header.style.transition = "max-height 320ms cubic-bezier(0.22, 1.18, 0.36, 1)";
     header.style.maxHeight = `${endHeight}px`;
 
-    window.setTimeout(() => {
-        header.style.maxHeight = "";
-        header.style.overflow = "";
-        header.style.transition = "";
-    }, 340);
+    header._heightAnimationTimer = window.setTimeout(() => clearHeaderHeightAnimation(header), 340);
 }
 
-function renderSearchHeader(header, query, shouldUseExcerpt) {
+function renderSearchHeader(header, query, shouldUseExcerpt, matches = getElementMatches(header, query)) {
     rememberOriginalContent(header);
-    restoreOriginalContent(header);
+    const rendered = document.createElement("div");
+    rendered.innerHTML = header.dataset.originalHtml;
+    let isExcerpt = false;
+    const expanded = Boolean(query && header.dataset.searchExpanded === "true");
 
-    if (!shouldUseExcerpt) {
-        header.dataset.searchExcerpt = "false";
-        applyHighlight(header, query);
-        return;
+    if (shouldUseExcerpt) {
+        const text = getOriginalText(header);
+        const title = document.createElement("div");
+        renderInlineMarkdownToElement(title, getHeaderMarkdown(header));
+        const headerEnd = text.startsWith(title.textContent) ? title.textContent.length : 0;
+        const ranges = CatenaSearch.excerptRanges(text, matches, { headerEnd });
+        isExcerpt = ranges.length > 1 || ranges[0].start > 0 || ranges[0].end < text.length;
+        if (isExcerpt && !expanded) {
+            const source = rendered.cloneNode(true);
+            rendered.replaceChildren();
+            let cursor = 0;
+            for (const range of ranges) {
+                if (range.start > cursor) rendered.append(document.createTextNode(" [...] "));
+                appendTextRange(source, rendered, range.start, range.end);
+                cursor = range.end;
+            }
+            if (cursor < text.length) rendered.append(document.createTextNode(" [...]"));
+        }
     }
-
-    const originalText = getOriginalText(header);
-    const headerText = getHeaderMarkdown(header);
-    const headerLine = headerText
-        ? { text: headerText, endIndex: headerText.length }
-        : getSearchResultHeader(originalText);
-    const excerpts = getSearchExcerpts(originalText, query, { afterIndex: 0 });
-
-    if (excerpts.length === 0 && !headerLine.text) {
-        header.dataset.searchExcerpt = "false";
-        applyHighlight(header, query);
-        return;
-    }
-
-    header.dataset.searchExcerpt = "true";
-    header.dataset.searchExpanded = "false";
-    const excerptText = excerpts
-        .map((excerpt) => `${excerpt.hasPrefix ? "[...] " : ""}${excerpt.text}${excerpt.hasSuffix ? " [...]" : ""}`)
-        .join("\n");
-    const renderedText = [headerLine.text, excerptText].filter(Boolean).join("\n");
-
-    renderInlineMarkdownToElement(header, renderedText);
-    applyHighlight(header, query, { preserveCurrent: true });
+    if (query && matches.length) highlightTextNodes(rendered, query);
+    replaceChangedContent(header, rendered);
+    header.dataset.renderedSearchQuery = query;
+    header.dataset.searchExcerpt = String(isExcerpt);
+    header.dataset.searchExpanded = String(isExcerpt && expanded);
+    syncPanelHeaderState(header.closest(".panel"));
 }
 
 function toggleSearchExcerpt(header, query) {
-    if (header?.dataset.searchExcerpt !== "true") {
-        return false;
-    }
-
-    if (header.dataset.searchExpanded === "true") {
-        animateHeaderHeight(header, () => renderSearchHeader(header, query, true));
-    } else {
-        header.dataset.searchExpanded = "true";
-        animateHeaderHeight(header, () => {
-            restoreOriginalContent(header);
-            applyHighlight(header, query);
-        });
-    }
-
+    if (header?.dataset.searchExcerpt !== "true") return false;
+    header.dataset.searchExpanded = String(header.dataset.searchExpanded !== "true");
+    animateHeaderHeight(header, () => renderSearchHeader(header, query, true));
     return true;
 }
 
@@ -1304,7 +1217,7 @@ function closePanel(panel) {
     const header = panel.querySelector(".panel-header");
     const collapse = panel.querySelector(".panel-collapse");
 
-    if (collapse) {
+    if (collapse && !isAnimationsDisabled()) {
         collapse.style.maxHeight = `${collapse.scrollHeight}px`;
         void collapse.offsetHeight;
     }
@@ -1686,348 +1599,234 @@ function getPanelIndent(panel) {
     return Number.isNaN(indent) ? 0 : indent;
 }
 
-function revealImmediateChildren(panel) {
-    const parentIndent = getPanelIndent(panel);
-    let nextPanel = panel.nextElementSibling;
-    let revealed = false;
-
-    while (nextPanel && nextPanel.classList.contains("panel")) {
-        const nextIndent = getPanelIndent(nextPanel);
-
-        if (nextIndent <= parentIndent) {
-            break;
+function buildPanelTree() {
+    for (const documentPanel of documentPanels) {
+        const stack = [];
+        const documentLines = Array.from(documentPanel.querySelectorAll(".panel"));
+        panelsByDocument.set(documentPanel, documentLines);
+        for (const panel of documentLines) {
+            while (stack.length && getPanelIndent(stack.at(-1)) >= getPanelIndent(panel)) stack.pop();
+            const parent = stack.at(-1) || null;
+            panelTree.set(panel, { parent, children: [] });
+            if (parent) panelTree.get(parent).children.push(panel);
+            stack.push(panel);
         }
-
-        if (nextIndent === parentIndent + 1) {
-            const shouldShow =
-                nextPanel.dataset.collectionVisible !== "false" &&
-                nextPanel.dataset.yearVisible !== "false";
-
-            if (shouldShow) {
-                if (nextPanel.hidden) {
-                    nextPanel.hidden = false;
-                    revealed = true;
-                }
-
-                if (nextPanel.classList.contains("panel-search-hidden")) {
-                    nextPanel.classList.remove("panel-search-hidden");
-                    revealed = true;
-                }
-            }
-        }
-
-        nextPanel = nextPanel.nextElementSibling;
     }
-
-    return revealed;
-}
-
-function revealSameLevelPanels(panel) {
-    const currentIndent = getPanelIndent(panel);
-    let sibling = panel.previousElementSibling;
-    let revealed = false;
-
-    while (sibling && sibling.classList.contains("panel")) {
-        const siblingIndent = getPanelIndent(sibling);
-
-        if (siblingIndent < currentIndent) {
-            break;
-        }
-
-        if (siblingIndent === currentIndent) {
-            const shouldShow =
-                sibling.dataset.collectionVisible !== "false" &&
-                sibling.dataset.yearVisible !== "false";
-
-            if (shouldShow) {
-                if (sibling.hidden) {
-                    sibling.hidden = false;
-                    revealed = true;
-                }
-
-                if (sibling.classList.contains("panel-search-hidden")) {
-                    sibling.classList.remove("panel-search-hidden");
-                    revealed = true;
-                }
-            }
-        }
-
-        sibling = sibling.previousElementSibling;
-    }
-
-    sibling = panel.nextElementSibling;
-
-    while (sibling && sibling.classList.contains("panel")) {
-        const siblingIndent = getPanelIndent(sibling);
-
-        if (siblingIndent < currentIndent) {
-            break;
-        }
-
-        if (siblingIndent === currentIndent) {
-            const shouldShow =
-                sibling.dataset.collectionVisible !== "false" &&
-                sibling.dataset.yearVisible !== "false";
-
-            if (shouldShow) {
-                if (sibling.hidden) {
-                    sibling.hidden = false;
-                    revealed = true;
-                }
-
-                if (sibling.classList.contains("panel-search-hidden")) {
-                    sibling.classList.remove("panel-search-hidden");
-                    revealed = true;
-                }
-            }
-        }
-
-        sibling = sibling.nextElementSibling;
-    }
-
-    return revealed;
 }
 
 function panelHasChildPanels(panel) {
-    const parentIndent = getPanelIndent(panel);
-    let nextPanel = panel.nextElementSibling;
-
-    while (nextPanel && nextPanel.classList.contains("panel")) {
-        const nextIndent = getPanelIndent(nextPanel);
-
-        if (nextIndent <= parentIndent) {
-            return false;
-        }
-
-        if (nextIndent > parentIndent) {
-            return true;
-        }
-
-        nextPanel = nextPanel.nextElementSibling;
-    }
-
-    return false;
+    return Boolean(panelTree.get(panel)?.children.length);
 }
 
-function panelHasSearchHiddenChildren(panel) {
-    const parentIndent = getPanelIndent(panel);
-    let nextPanel = panel.nextElementSibling;
-
-    while (nextPanel && nextPanel.classList.contains("panel")) {
-        const nextIndent = getPanelIndent(nextPanel);
-
-        if (nextIndent <= parentIndent) {
-            break;
-        }
-
-        if (nextPanel.classList.contains("panel-search-hidden")) {
-            return true;
-        }
-
-        nextPanel = nextPanel.nextElementSibling;
-    }
-
-    return false;
-}
-
-function markPanelsWithChildren() {
-    for (const panel of panels) {
-        panel.classList.toggle("panel-has-children", panelHasChildPanels(panel));
+function syncPanelHeaderState(panel) {
+    const header = panel?.querySelector(".panel-header");
+    if (!header) return;
+    const hasHiddenChildren = panel.classList.contains("panel-has-hidden-search-children");
+    const hasExcerpt = header.dataset.searchExcerpt === "true";
+    const hasComments = Array.from(panel.querySelectorAll(".comment-item")).some(isCommentVisible);
+    const interactive = hasHiddenChildren || hasExcerpt || hasComments;
+    if (interactive) {
+        header.setAttribute("role", "button");
+        header.setAttribute("tabindex", "0");
+        header.removeAttribute("aria-disabled");
+        header.setAttribute("aria-expanded", String(!hasHiddenChildren &&
+            (header.dataset.searchExpanded === "true" || panel.classList.contains("open"))));
+    } else {
+        header.removeAttribute("role");
+        header.removeAttribute("tabindex");
+        header.removeAttribute("aria-expanded");
+        header.setAttribute("aria-disabled", "true");
     }
 }
 
-function addSearchContextAncestors(panel, matchingPanels, contextPanels) {
-    let targetIndent = getPanelIndent(panel) - 1;
-    let previousPanel = panel.previousElementSibling;
-    const addedContextPanels = [];
+function syncHiddenChildrenIndicators(changedPanels = null) {
+    // Update descendants before ancestors; unchanged branches retain their indicators.
+    const orderedPanels = changedPanels
+        ? Array.from(changedPanels).sort((a, b) => getPanelIndent(b) - getPanelIndent(a))
+        : Array.from(panels).reverse();
+    for (const panel of orderedPanels) {
+        const hidden = (panelTree.get(panel)?.children || []).some((child) =>
+            !child.hidden && (child.classList.contains("panel-search-hidden") || child.classList.contains("panel-has-hidden-search-children")));
+        panel.classList.toggle("panel-has-hidden-search-children", hidden);
+        syncPanelHeaderState(panel);
+    }
+}
 
-    while (targetIndent >= 0 && previousPanel) {
-        if (!previousPanel.classList.contains("panel")) {
-            previousPanel = previousPanel.previousElementSibling;
-            continue;
-        }
-
-        const previousIndent = getPanelIndent(previousPanel);
-
-        if (previousIndent === targetIndent) {
-            if (!matchingPanels.has(previousPanel) && !contextPanels.has(previousPanel)) {
-                contextPanels.add(previousPanel);
-                addedContextPanels.push(previousPanel);
+function revealImmediateChildren(panel) {
+    const query = panel.querySelector(".panel-header").dataset.renderedSearchQuery ?? renderedSearchQuery;
+    // Reveal one hidden level in each branch, including branches with visible matches.
+    function reveal(parent) {
+        for (const child of panelTree.get(parent)?.children || []) {
+            if (child.hidden) continue;
+            if (child.classList.contains("panel-search-hidden")) {
+                child._searchRevealRunId = activeSearchRunId;
+                child.classList.remove("panel-search-hidden", "panel-search-context");
+                const header = child.querySelector(".panel-header");
+                renderSearchHeader(header, query, false);
+            } else {
+                reveal(child);
             }
-
-            targetIndent -= 1;
         }
-
-        previousPanel = previousPanel.previousElementSibling;
     }
-
-    return addedContextPanels;
+    reveal(panel);
+    panel._searchRevealRunId = activeSearchRunId;
+    panel.classList.remove("panel-search-context");
+    syncHiddenChildrenIndicators();
 }
 
 function syncSearchResults() {
     activeSearchRunId += 1;
     cancelQueuedSearchFrame();
+    cancelSearchPagination();
 
     const runId = activeSearchRunId;
     const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+    const isDigestoInitialPage = !query && getActiveModuleId() === "digesto";
+    const compiledQuery = CatenaSearch.compile(query);
     const includeComments = shouldSearchComments();
     const searchComments = Boolean(query && includeComments);
+    const results = new Map();
     const matchingPanels = new Set();
-    const panelsWithMatchingComments = new Set();
     const contextPanels = new Set();
-    const activePanels = Array.from(panels).filter((panel) => isPanelInActiveDocument(panel));
+    const loadedPanels = new Set();
+    const scopedPanels = Array.from(documentPanels).filter(isDocumentActive)
+        .flatMap((documentPanel) => panelsByDocument.get(documentPanel) || []);
+    const activePanels = scopedPanels.filter((panel) =>
+        panel.dataset.collectionVisible !== "false" && panel.dataset.yearVisible !== "false");
+    let cursor = 0;
+    let targetCount = isDigestoInitialPage ? DIGESTO_INITIAL_PAGE_SIZE : SEARCH_RESULTS_PAGE_SIZE;
+    let firstPage = true;
+    let loading = false;
+    let changedPanels = new Set();
 
-    for (const panel of panels) {
-        panel.classList.remove("panel-search-context");
+    function commitSearchPage(pageComplete) {
+        if (runId !== activeSearchRunId) return;
+        renderedSearchQuery = query;
+        document.body.classList.add("search-updating");
+        try {
+            for (const panel of firstPage ? scopedPanels : changedPanels) {
+                const result = results.get(panel);
+                const revealed = panel._searchRevealRunId === runId;
+                const visible = (!query && (!isDigestoInitialPage || loadedPanels.has(panel))) ||
+                    revealed || matchingPanels.has(panel) || contextPanels.has(panel);
+                if (!visible) {
+                    panel.classList.add("panel-search-hidden");
+                    panel.classList.remove("panel-search-context");
+                    if (panel.dataset.searchLockOpen === "true") clearSearchOpenState(panel);
+                    continue;
+                }
+                if (!result) continue;
 
-        if (!isPanelInActiveDocument(panel)) {
-            panel.classList.remove("panel-search-hidden");
-
-            if (panel.dataset.searchLockOpen === "true") {
-                clearSearchOpenState(panel);
+                // Prepare excerpts and highlights while new results are still hidden.
+                clearHeaderHeightAnimation(result.header);
+                renderSearchHeader(result.header, query, result.matches.length > 0, result.matches);
+                for (const [commentItem, searchVisible] of result.comments) {
+                    commentItem.dataset.searchVisible = String(searchVisible);
+                    for (const target of commentItem.querySelectorAll(".comment-meta, .comment-text")) {
+                        applyHighlight(target, includeComments ? query : "");
+                    }
+                    applyCommentVisibility(commentItem);
+                }
+                syncCommentSpacing(panel);
+                if (result.hasMatchingComment) {
+                    panel.dataset.searchLockOpen = "true";
+                    if (!panel.classList.contains("open")) {
+                        panel.dataset.searchOpenedByFilter = "true";
+                        panel.classList.add("open");
+                    }
+                } else if (panel.dataset.searchLockOpen === "true") {
+                    clearSearchOpenState(panel);
+                }
+                panel.classList.toggle("panel-search-context", Boolean(query && !revealed &&
+                    contextPanels.has(panel) && !matchingPanels.has(panel)));
+                panel.classList.remove("panel-search-hidden");
             }
-
-            continue;
+            syncHiddenChildrenIndicators(firstPage ? new Set(scopedPanels) : changedPanels);
+            for (const panel of changedPanels) updatePanelHeight(panel);
+            void document.body.offsetHeight;
+        } finally {
+            document.body.classList.remove("search-updating");
         }
-
-        panel.classList.toggle("panel-search-hidden", Boolean(query));
+        firstPage = false;
+        changedPanels = new Set();
+        loading = !pageComplete;
+        const hasMore = Boolean((query || isDigestoInitialPage) && cursor < activePanels.length);
+        searchMoreButton.hidden = !hasMore;
+        searchMoreButton.disabled = !pageComplete;
+        searchMoreButton.textContent = pageComplete
+            ? (isDigestoInitialPage ? "Mostrar mais resoluções" : "Mostrar mais resultados")
+            : "Pesquisando…";
+        if (hasMore && pageComplete && !isDigestoInitialPage) {
+            searchPageObserver?.observe(searchMoreButton);
+            window.requestAnimationFrame(() => {
+                if (runId === activeSearchRunId) maybeLoadMoreSearchResults();
+            });
+        } else if (!hasMore) {
+            loadNextSearchPage = null;
+            searchPageObserver?.disconnect();
+        }
     }
 
-    if (!query) {
-        applySearchHighlights(query, includeComments);
-
-        for (const panel of activePanels) {
-            const commentItems = panel.querySelectorAll(".comment-item");
-
-            if (commentItems.length > 0) {
-                freezePanelHeight(panel);
-            }
-
-            for (const commentItem of commentItems) {
-                commentItem.dataset.searchVisible = "true";
-                applyCommentVisibility(commentItem);
-            }
-
-            syncCommentSpacing(panel);
-
-            if (panel.dataset.searchLockOpen === "true") {
-                clearSearchOpenState(panel);
-            }
-
-            if (panel.classList.contains("open")) {
-                updatePanelHeight(panel);
-            }
-        }
-
-        for (const panel of panels) {
-            panel.classList.remove("panel-has-hidden-search-children");
-        }
-
-        return;
-    }
-
-    function revealSearchPanel(panel, { isContext = false } = {}) {
-        panel.classList.toggle("panel-search-hidden", false);
-        panel.classList.toggle("panel-search-context", isContext && !matchingPanels.has(panel));
-
-        if (panelsWithMatchingComments.has(panel)) {
-            panel.dataset.searchLockOpen = "true";
-
-            if (!panel.classList.contains("open")) {
-                panel.dataset.searchOpenedByFilter = "true";
-                openPanel(panel);
-            } else {
-                updatePanelHeight(panel);
-            }
-            return;
-        }
-
-        if (panel.dataset.searchLockOpen === "true") {
-            clearSearchOpenState(panel);
-        }
-
-        if (panel.classList.contains("open")) {
-            updatePanelHeight(panel);
-        }
-    }
-
-    function processSearchBatch(startIndex) {
-        if (runId !== activeSearchRunId) {
-            return;
-        }
-
-        const endIndex = Math.min(startIndex + SEARCH_PANEL_BATCH_SIZE, activePanels.length);
-
-        for (let index = startIndex; index < endIndex; index += 1) {
-            const panel = activePanels[index];
+    function processSearchBatch() {
+        if (runId !== activeSearchRunId) return;
+        const startedAt = performance.now();
+        const startingCursor = cursor;
+        const startingMatches = matchingPanels.size;
+        while (cursor < activePanels.length &&
+            (!query || cursor === startingCursor ||
+                (performance.now() - startedAt < SEARCH_WORK_BUDGET_MS &&
+                    matchingPanels.size - startingMatches < SEARCH_RESULTS_PER_FRAME)) &&
+            ((!query && !isDigestoInitialPage) ||
+                (isDigestoInitialPage && loadedPanels.size < targetCount) ||
+                (query && matchingPanels.size < targetCount))) {
+            const panel = activePanels[cursor++];
             const header = panel.querySelector(".panel-header");
-            const commentItems = panel.querySelectorAll(".comment-item");
-            const headerMatches = getSearchableText(header).includes(query);
+            const matches = query ? getElementMatches(header, compiledQuery) : [];
+            const comments = new Map();
             let hasMatchingComment = false;
-
-            renderSearchHeader(header, query, headerMatches);
-
-            if (commentItems.length > 0) {
-                freezePanelHeight(panel);
+            for (const commentItem of panel.querySelectorAll(".comment-item")) {
+                const searchVisible = !searchComments || (isCommentCollectionVisible(commentItem) &&
+                    getElementMatches(commentItem.querySelector(".comment-text"), compiledQuery).length > 0);
+                comments.set(commentItem, searchVisible);
+                if (searchComments && searchVisible) hasMatchingComment = true;
             }
-
-            for (const commentItem of commentItems) {
-                let searchVisible = true;
-
-                if (searchComments) {
-                    searchVisible = isCommentCollectionVisible(commentItem) &&
-                        getSearchableText(commentItem).includes(query);
-                }
-
-                commentItem.dataset.searchVisible = String(searchVisible);
-
-                if (searchComments && searchVisible) {
-                    hasMatchingComment = true;
-                }
-
-                for (const target of commentItem.querySelectorAll(".comment-meta, .comment-text")) {
-                    applyHighlight(target, includeComments ? query : "");
-                }
-
-                applyCommentVisibility(commentItem);
-            }
-
-            syncCommentSpacing(panel);
-
-            if (headerMatches || hasMatchingComment) {
+            results.set(panel, { header, matches, comments, hasMatchingComment });
+            if (isDigestoInitialPage) loadedPanels.add(panel);
+            if (!query || matches.length || hasMatchingComment) {
                 matchingPanels.add(panel);
-            }
-
-            if (searchComments && hasMatchingComment) {
-                panelsWithMatchingComments.add(panel);
-            }
-
-            if (matchingPanels.has(panel)) {
-                const addedContextPanels = addSearchContextAncestors(panel, matchingPanels, contextPanels);
-                revealSearchPanel(panel);
-
-                for (const contextPanel of addedContextPanels) {
-                    revealSearchPanel(contextPanel, { isContext: true });
+                changedPanels.add(panel);
+                let parent = panelTree.get(panel)?.parent;
+                while (parent) {
+                    contextPanels.add(parent);
+                    changedPanels.add(parent);
+                    parent = panelTree.get(parent)?.parent;
                 }
             }
         }
-
-        for (const panel of activePanels) {
-            panel.classList.toggle(
-                "panel-has-hidden-search-children",
-                panelHasSearchHiddenChildren(panel),
-            );
-        }
-
-        if (endIndex < activePanels.length) {
-            queueSearchFrame(() => processSearchBatch(endIndex));
-        }
+        const pageComplete = cursor === activePanels.length ||
+            (isDigestoInitialPage && loadedPanels.size >= targetCount) ||
+            (query && matchingPanels.size >= targetCount);
+        if (pageComplete || changedPanels.size) commitSearchPage(pageComplete);
+        if (!pageComplete) queueSearchFrame(processSearchBatch);
     }
 
-    processSearchBatch(0);
+    if (query || isDigestoInitialPage) {
+        const moduleWindow = Array.from(moduleWindows).find((item) => item.dataset.moduleWindow === getActiveModuleId());
+        moduleWindow?.append(searchMoreButton);
+        loadNextSearchPage = () => {
+            if (runId !== activeSearchRunId || loading || cursor >= activePanels.length) return;
+            targetCount += isDigestoInitialPage ? DIGESTO_INITIAL_PAGE_SIZE : SEARCH_RESULTS_PAGE_SIZE;
+            loading = true;
+            searchMoreButton.disabled = true;
+            searchMoreButton.textContent = "Pesquisando…";
+            processSearchBatch();
+        };
+    }
+    loading = true;
+    processSearchBatch();
 }
 
-function syncCollectionVisibility({ persist = true } = {}) {
+function syncCollectionVisibility({ persist = true, search = true } = {}) {
     const activeModuleId = getActiveModuleId();
     const enabledCollections = new Set(
         Array.from(collectionToggles)
@@ -2093,10 +1892,10 @@ function syncCollectionVisibility({ persist = true } = {}) {
         persistOpenPanels();
     }
 
-    syncSearchResults();
+    if (search) syncSearchResults();
 }
 
-function syncYearFilterVisibility({ persist = true } = {}) {
+function syncYearFilterVisibility({ persist = true, search = true } = {}) {
     const range = getYearFilterRange("digesto");
 
     if (!range) {
@@ -2122,7 +1921,7 @@ function syncYearFilterVisibility({ persist = true } = {}) {
         persistOpenPanels();
     }
 
-    syncSearchResults();
+    if (search) syncSearchResults();
 }
 
 function restoreCollections() {
@@ -2223,9 +2022,9 @@ function setActiveModule(moduleId, { persist = true, restoreState = true } = {})
     }
 
     syncDocumentPanelOrder();
-    syncDocumentVisibility({ persist: false, animate: false });
-    syncCollectionVisibility({ persist: false });
-    syncYearFilterVisibility({ persist: false });
+    syncDocumentVisibility({ persist: false, animate: false, search: false });
+    syncCollectionVisibility({ persist: false, search: false });
+    syncYearFilterVisibility({ persist: false, search: false });
     restoreOpenPanels();
     syncSearchResults();
     updateMenuPush();
@@ -2270,41 +2069,24 @@ function bindPanelEvents() {
                 return;
             }
 
-            const query = (searchInput?.value || "").trim().toLocaleLowerCase();
+            const query = header.dataset.renderedSearchQuery ?? renderedSearchQuery;
 
-            if (query && toggleSearchExcerpt(header, query)) {
-                return;
-            }
-
-            if (!collapse && !panelHasChildPanels(panel)) {
-                return;
-            }
-
-            if (isPanelHeaderDisabled(header) && !panelHasChildPanels(panel)) {
-                return;
-            }
-
-            if (panel.dataset.searchLockOpen === "true") {
-                return;
-            }
-
-            if (panel.dataset.hasVisibleComments === "false" && !panelHasChildPanels(panel)) {
-                return;
-            }
-
-            const isOpen = panel.classList.contains("open");
-
-            if (isOpen) {
-                closePanel(panel);
-                persistOpenPanels();
-            } else {
-                if (panelHasChildPanels(panel)) {
-                    revealSameLevelPanels(panel);
-                    revealImmediateChildren(panel);
+            if (query && panel.classList.contains("panel-has-hidden-search-children")) {
+                revealImmediateChildren(panel);
+                if (header.dataset.searchExcerpt === "true" && header.dataset.searchExpanded !== "true") {
+                    toggleSearchExcerpt(header, query);
                 }
-                openPanel(panel);
-                persistOpenPanels();
+                return;
             }
+
+            if (query && toggleSearchExcerpt(header, query)) return;
+            if (!collapse || isPanelHeaderDisabled(header) || panel.dataset.searchLockOpen === "true") return;
+            if (panel.dataset.hasVisibleComments === "false") return;
+
+            if (panel.classList.contains("open")) closePanel(panel);
+            else openPanel(panel);
+            syncPanelHeaderState(panel);
+            persistOpenPanels();
         };
 
         header.addEventListener("click", togglePanelFromHeader);
@@ -2409,6 +2191,7 @@ function bindYearFilterEvents() {
 
 window.addEventListener("resize", () => {
     updateMenuPush();
+    maybeLoadMoreSearchResults();
 
     for (const panel of panels) {
         if (panel.classList.contains("open")) {
@@ -2511,6 +2294,6 @@ restoreDisplayPreferences();
 restoreDocumentOrder();
 bindYearFilterEvents();
 restoreYearFilters();
+buildPanelTree();
 bindPanelEvents();
-markPanelsWithChildren();
 restoreActiveModule();

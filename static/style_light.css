@@ -545,7 +545,6 @@ body.menu-closing .menu-backdrop {
         opacity 220ms ease,
         transform 420ms cubic-bezier(0.2, 1.28, 0.36, 1),
         filter 220ms ease;
-    will-change: flex-grow, max-width, opacity, transform;
 }
 
 .document-panel.document-panel-reordering {
@@ -631,7 +630,8 @@ body.menu-closing .menu-backdrop {
     flex-grow: 1;
     max-width: 100%;
     opacity: 1;
-    transform: translateX(0) scaleX(1);
+    /* Keep long documents in normal paint flow once the opening animation ends. */
+    transform: none;
 }
 
 .document-panel.document-closing {
@@ -704,7 +704,7 @@ body.menu-closing .menu-backdrop {
     border-left: 1px solid #d7a84a;
 }
 
-.panel:not(.open).panel-has-hidden-search-children > .panel-header {
+.panel.panel-has-hidden-search-children > .panel-header {
     border-right: 1px solid #8a5a2b;
 }
 
@@ -944,7 +944,11 @@ body.menu-closing .menu-backdrop {
 body.animations-disabled,
 body.animations-disabled *,
 body.animations-disabled *::before,
-body.animations-disabled *::after {
+body.animations-disabled *::after,
+body.search-updating .panel,
+body.search-updating .panel *,
+body.search-updating .panel *::before,
+body.search-updating .panel *::after {
     scroll-behavior: auto !important;
     animation: none !important;
     transition-duration: 0ms !important;
@@ -1070,7 +1074,7 @@ body.simple-graphics .panel.panel-has-visible-comments > .panel-header {
     border-left: 1px solid var(--simple-line-comment-border);
 }
 
-body.simple-graphics .panel:not(.open).panel-has-hidden-search-children > .panel-header {
+body.simple-graphics .panel.panel-has-hidden-search-children > .panel-header {
     border-right: 1px solid #8a5a2b;
 }
 
@@ -1118,4 +1122,12 @@ body.simple-graphics .comment-meta {
     box-shadow:
         0 18px 42px rgba(20, 25, 35, 0.18),
         0 4px 12px rgba(20, 25, 35, 0.12);
+}
+
+#search-more-results {
+    margin-top: 16px;
+}
+
+#search-more-results[hidden] {
+    display: none;
 }
